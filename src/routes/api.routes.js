@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { HttpError } from "../HttpError.js";
 import { requireAuth } from "../middlewares/auth.js";
+import { createTicketComment, listTicketComments } from "../services/comments.service.js";
 import {
   assignTicket,
   changeTicketStatus,
@@ -106,4 +107,32 @@ router.patch("/:id/status", async (req, res) => {
   );
 
   res.json(ticket);
+});
+
+const commentSchema = z.strictObject({
+  content: z.string().trim().min(1).max(2000),
+});
+
+router.get("/:id/comments", async (req, res) => {
+  const id = parseTicketId(req.params.id);
+  const comments = await listTicketComments(req.user, id);
+
+  res.json(comments);
+});
+
+router.post("/:id/comments", async (req, res) => {
+  const id = parseTicketId(req.params.id);
+  const parsed = commentSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    throw new HttpError(400, "Données invalides");
+  }
+
+  const comment = await createTicketComment(
+    req.user,
+    id,
+    parsed.data.content
+  );
+
+  res.status(201).json(comment);
 });

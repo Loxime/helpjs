@@ -798,3 +798,174 @@ test("Le changement de statut protège les tickets inexistants et l'accès", asy
     assert.equal(anonymous.status, 401);
   });
 });
+
+function getCommentsAs(user, ticketId) {
+  const token = signToken(user);
+
+  return request(app)
+    .get(`/api/tickets/${ticketId}/comments`)
+    .set("Cookie", `token=${token}`);
+}
+
+function postCommentAs(user, ticketId, body) {
+  const token = signToken(user);
+
+  return request(app)
+    .post(`/api/tickets/${ticketId}/comments`)
+    .set("Origin", "http://127.0.0.1:3000")
+    .set("Cookie", `token=${token}`)
+    .send(body);
+}
+
+test("Les commentaires sont consultables dans l'ordre chronologique", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    const first = await prisma.comment.create({
+      data: {
+        content: "Premier message",
+        ticketId: ownAssigned.id,
+        authorId: owner.id,
+      },
+    });
+
+    const second = await prisma.comment.create({
+      data: {
+        content: "Réponse du technicien",
+        ticketId: ownAssigned.id,
+        authorId: tech.id,
+      },
+    });
+
+    const response = await getCommentsAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      response.body.map((comment) => comment.id),
+      [first.id, second.id]
+    );
+    assert.equal(response.body[1].authorId, tech.id);
+    assert.equal("passwordHash" in response.body[0], false);
+  });
+});
+
+test("USER peut commenter son ticket", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await postCommentAs(owner, ownAssigned.id, {
+      content: "  Le problème est toujours présent.  ",
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.content, "Le problème est toujours présent.");
+    assert.equal(response.body.authorId, owner.id);
+    assert.equal(response.body.ticketId, ownAssigned.id);
+
+    const stored = await prisma.comment.findUnique({
+      where: { id: response.body.id },
+    });
+
+    assert.ok(stored);
+    assert.equal(stored.content, response.body.content);
+  });
+});
+
+test("TECH assigné et ADMIN peuvent commenter", async () => {
+  await withFixture(async ({ tech, admin, ownAssigned, otherUnassigned }) => {
+    const cases = [
+      { user: tech, ticket: ownAssigned },
+      { user: admin, ticket: otherUnassigned },
+    ];
+
+    for (const { user, ticket } of cases) {
+      const response = await postCommentAs(user, ticket.id, {
+        content: "Intervention enregistrée",
+      });
+
+      assert.equal(response.status, 201);
+      assert.equal(response.body.authorId, user.id);
+    }
+  });
+});
+
+test("Un ticket non accessible ne divulgue pas ses commentaires", async () => {
+  await withFixture(async ({ owner, tech, otherUnassigned }) => {
+    for (const user of [owner, tech]) {
+      const list = await getCommentsAs(user, otherUnassigned.id);
+      const created = await postCommentAs(user, otherUnassigned.id, {
+        content: "Tentative interdite",
+      });
+
+      assert.equal(list.status, 404);
+      assert.equal(list.body.error, "Ticket introuvable");
+      assert.equal(created.status, 404);
+      assert.equal(created.body.error, "Ticket introuvable");
+    }
+  });
+});
+
+test("Un ticket fermé ne peut plus recevoir de commentaires", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "FERME" },
+    });
+
+    const response = await postCommentAs(owner, ownAssigned.id, {
+      content: "Nouveau commentaire",
+    });
+
+    assert.equal(response.status, 409);
+
+    const list = await getCommentsAs(owner, ownAssigned.id);
+    assert.equal(list.status, 200);
+  });
+});
+
+test("La création d'un commentaire refuse les données invalides", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const invalidBodies = [
+      {},
+      { content: "" },
+      { content: "   " },
+      { content: "x".repeat(2001) },
+      { content: 123 },
+      { content: "Message", authorId: -1 },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await postCommentAs(owner, ownAssigned.id, body);
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Données invalides");
+    }
+  });
+});
+
+test("Les commentaires valident l'identifiant du ticket", async () => {
+  await withFixture(async ({ admin }) => {
+    for (const id of ["abc", "0", "2147483648"]) {
+      const list = await getCommentsAs(admin, id);
+      const created = await postCommentAs(admin, id, {
+        content: "Message valide",
+      });
+
+      assert.equal(list.status, 400);
+      assert.equal(created.status, 400);
+    }
+
+    const missing = await getCommentsAs(admin, 2147483647);
+
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error, "Ticket introuvable");
+  });
+});
+
+test("Les commentaires nécessitent une authentification", async () => {
+  const list = await request(app).get("/api/tickets/1/comments");
+
+  const created = await request(app)
+    .post("/api/tickets/1/comments")
+    .set("Origin", "http://127.0.0.1:3000")
+    .send({ content: "Message valide" });
+
+  assert.equal(list.status, 401);
+  assert.equal(created.status, 401);
+});
