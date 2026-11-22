@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcrypt";
 import request from "supertest";
+import express from "express";
+import { errorHandler } from "../src/middlewares/errors.js";
 
 import { app } from "../src/app.js";
 import { prisma } from "../src/db.js";
@@ -188,4 +190,55 @@ test("POST /api/auth/logout supprime le cookie", async () => {
 
   assert.ok(cookie);
   assert.match(cookie, /^token=;/);
+});
+
+async function createIsolatedAuthApp() {
+  const { createAuthRouter } = await import(
+    "../src/routes/auth.routes.js"
+  );
+
+  const isolatedApp = express();
+
+  isolatedApp.use(express.json());
+  isolatedApp.use("/api/auth", createAuthRouter());
+  isolatedApp.use(errorHandler);
+
+  return isolatedApp;
+}
+
+async function verifyRateLimit(path) {
+  const isolatedApp = await createIsolatedAuthApp();
+
+  for (let attempt = 1; attempt <= 10; attempt++) {
+    const response = await request(isolatedApp)
+      .post(path)
+      .send({});
+
+    assert.equal(
+      response.status,
+      400,
+      `La tentative ${attempt} ne doit pas être bloquée`
+    );
+  }
+
+  const blocked = await request(isolatedApp)
+    .post(path)
+    .send({});
+
+  assert.equal(blocked.status, 429);
+  assert.equal(
+    blocked.body.error,
+    "Trop de tentatives, réessayez plus tard"
+  );
+
+  assert.ok(blocked.headers["retry-after"]);
+  assert.ok(blocked.headers["ratelimit"]);
+}
+
+test("POST /api/auth/login limite les tentatives répétées", async () => {
+  await verifyRateLimit("/api/auth/login");
+});
+
+test("POST /api/auth/register limite les tentatives répétées", async () => {
+  await verifyRateLimit("/api/auth/register");
 });

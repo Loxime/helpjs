@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 
 import { HttpError } from "../HttpError.js";
@@ -8,7 +9,7 @@ import {
   signToken,
 } from "../services/auth.service.js";
 
-export const router = Router();
+
 
 const emailSchema = z.string()
   .trim()
@@ -51,26 +52,52 @@ function cookieOptions() {
   };
 }
 
-router.post("/register", async (req, res) => {
-  const data = parseBody(registerSchema, req.body);
-  const user = await register(data);
+export function createAuthRouter() {
+  const router = Router();
 
-  res.status(201).json(user);
-});
+  const limiterOptions = {
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: {
+      error: "Trop de tentatives, réessayez plus tard",
+    },
+  };
 
-router.post("/login", async (req, res) => {
-  const data = parseBody(loginSchema, req.body);
-  const user = await login(data);
-
-  res.cookie("token", signToken(user), {
-    ...cookieOptions(),
-    maxAge: 2 * 60 * 60 * 1000,
+  const registerLimiter = rateLimit({
+    ...limiterOptions,
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
   });
 
-  res.json(user);
-});
+  const loginLimiter = rateLimit({
+    ...limiterOptions,
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+  });  router.post("/register", registerLimiter, async (req, res) => {
+    const data = parseBody(registerSchema, req.body);
+    const user = await register(data);
 
-router.post("/logout", (req, res) => {
-  res.clearCookie("token", cookieOptions());
-  res.status(204).end();
-});
+    res.status(201).json(user);
+  });
+
+  router.post("/login", loginLimiter, async (req, res) => {
+    const data = parseBody(loginSchema, req.body);
+    const user = await login(data);
+
+    res.cookie("token", signToken(user), {
+      ...cookieOptions(),
+      maxAge: 2 * 60 * 60 * 1000,
+    });
+
+    res.json(user);
+  });
+
+  router.post("/logout", (req, res) => {
+    res.clearCookie("token", cookieOptions());
+    res.status(204).end();
+  });
+
+  return router;
+}
+
+export const router = createAuthRouter();
