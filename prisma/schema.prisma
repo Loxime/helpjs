@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  USER
+  TECH
+  ADMIN
+}
+
+enum Priority {
+  BASSE
+  NORMALE
+  HAUTE
+}
+
+enum TicketStatus {
+  OUVERT
+  EN_COURS
+  RESOLU
+  FERME
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  email           String    @unique
+  passwordHash    String
+  role            Role      @default(USER)
+  createdAt       DateTime  @default(now())
+  disabledAt      DateTime?
+  anonymizedAt    DateTime?
+
+  tickets         Ticket[]  @relation("TicketAuthor")
+  assignedTickets Ticket[]  @relation("TicketTechnician")
+  comments        Comment[]
+}
+
+model Ticket {
+  id             Int          @id @default(autoincrement())
+  title          String
+  description    String
+  priority       Priority     @default(NORMALE)
+  status         TicketStatus @default(OUVERT)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  authorId       Int
+  author         User         @relation("TicketAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  technicianId   Int?
+  technician     User?        @relation("TicketTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+
+  comments       Comment[]
+
+  @@index([authorId])
+  @@index([technicianId])
+  @@index([status])
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  content   String
+  createdAt DateTime @default(now())
+
+  authorId  Int
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+}
