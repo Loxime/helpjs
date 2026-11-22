@@ -48,6 +48,7 @@ test("POST /api/auth/register crée un compte USER", async () => {
   try {
     const response = await request(app)
       .post("/api/auth/register")
+      .set("Origin", "http://127.0.0.1:3000")
       .send({
         email: ` ${email.toUpperCase()} `,
         password,
@@ -85,6 +86,7 @@ test("POST /api/auth/register refuse les données invalides", async () => {
   for (const body of cases) {
     const response = await request(app)
       .post("/api/auth/register")
+      .set("Origin", "http://127.0.0.1:3000")
       .send(body);
 
     assert.equal(response.status, 400);
@@ -96,6 +98,7 @@ test("POST /api/auth/register refuse un email existant", async () => {
   await withUser(async (user) => {
     const response = await request(app)
       .post("/api/auth/register")
+      .set("Origin", "http://127.0.0.1:3000")
       .send({
         email: user.email,
         password,
@@ -110,6 +113,7 @@ test("POST /api/auth/login délivre un cookie JWT sécurisé", async () => {
   await withUser(async (user) => {
     const response = await request(app)
       .post("/api/auth/login")
+      .set("Origin", "http://127.0.0.1:3000")
       .send({
         email: user.email.toUpperCase(),
         password,
@@ -145,6 +149,7 @@ test("POST /api/auth/login refuse les identifiants incorrects", async () => {
     for (const credentials of cases) {
       const response = await request(app)
         .post("/api/auth/login")
+      .set("Origin", "http://127.0.0.1:3000")
         .send(credentials);
 
       assert.equal(response.status, 401);
@@ -159,6 +164,7 @@ test("POST /api/auth/login refuse les identifiants incorrects", async () => {
 test("POST /api/auth/login refuse les données malformées", async () => {
   const response = await request(app)
     .post("/api/auth/login")
+      .set("Origin", "http://127.0.0.1:3000")
     .send({ email: "incorrect" });
 
   assert.equal(response.status, 400);
@@ -173,6 +179,7 @@ test("POST /api/auth/login refuse les comptes inactifs", async () => {
     await withUser(async (user) => {
       const response = await request(app)
         .post("/api/auth/login")
+      .set("Origin", "http://127.0.0.1:3000")
         .send({ email: user.email, password });
 
       assert.equal(response.status, 401);
@@ -182,7 +189,8 @@ test("POST /api/auth/login refuse les comptes inactifs", async () => {
 
 test("POST /api/auth/logout supprime le cookie", async () => {
   const response = await request(app)
-    .post("/api/auth/logout");
+    .post("/api/auth/logout")
+      .set("Origin", "http://127.0.0.1:3000");
 
   assert.equal(response.status, 204);
 
@@ -212,6 +220,7 @@ async function verifyRateLimit(path) {
   for (let attempt = 1; attempt <= 10; attempt++) {
     const response = await request(isolatedApp)
       .post(path)
+      .set("Origin", "http://127.0.0.1:3000")
       .send({});
 
     assert.equal(
@@ -223,6 +232,7 @@ async function verifyRateLimit(path) {
 
   const blocked = await request(isolatedApp)
     .post(path)
+      .set("Origin", "http://127.0.0.1:3000")
     .send({});
 
   assert.equal(blocked.status, 429);
@@ -241,4 +251,85 @@ test("POST /api/auth/login limite les tentatives répétées", async () => {
 
 test("POST /api/auth/register limite les tentatives répétées", async () => {
   await verifyRateLimit("/api/auth/register");
+});
+
+const csrfCases = [
+  {
+    name: "une origine externe",
+    headers: {
+      Origin: "https://attacker.example",
+      "Sec-Fetch-Site": "cross-site",
+    },
+  },
+  {
+    name: "une origine externe malgré un Fetch-Site contradictoire",
+    headers: {
+      Origin: "https://attacker.example",
+      "Sec-Fetch-Site": "same-origin",
+    },
+  },
+  {
+    name: "un sous-domaine de même site",
+    headers: {
+      Origin: "http://127.0.0.1:3000",
+      "Sec-Fetch-Site": "same-site",
+    },
+  },
+  {
+    name: "une requête sans indication de provenance",
+    headers: {},
+  },
+];
+
+for (const { name, headers } of csrfCases) {
+  test(`CSRF : refuse ${name}`, async () => {
+    let pending = request(app).post("/api/auth/logout");
+
+    for (const [header, value] of Object.entries(headers)) {
+      pending = pending.set(header, value);
+    }
+
+    const response = await pending;
+
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error, "Origine interdite");
+  });
+}
+
+test("CSRF : accepte Sec-Fetch-Site same-origin", async () => {
+  const response = await request(app)
+    .post("/api/auth/logout")
+    .set("Sec-Fetch-Site", "same-origin");
+
+  assert.equal(response.status, 204);
+});
+
+test("CSRF : refuse une configuration de production sans APP_ORIGIN", async () => {
+  const previousEnv = {
+    nodeEnv: process.env.NODE_ENV,
+    appOrigin: process.env.APP_ORIGIN,
+  };
+
+  try {
+    process.env.NODE_ENV = "production";
+    delete process.env.APP_ORIGIN;
+
+    const response = await request(app)
+      .post("/api/auth/logout")
+      .set("Sec-Fetch-Site", "same-origin");
+
+    assert.equal(response.status, 500);
+    assert.equal(response.body.error, "Erreur du serveur");
+  } finally {
+    for (const [key, value] of [
+      ["NODE_ENV", previousEnv.nodeEnv],
+      ["APP_ORIGIN", previousEnv.appOrigin],
+    ]) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  }
 });
