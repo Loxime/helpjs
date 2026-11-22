@@ -139,6 +139,15 @@ const statusTransitions = {
   FERME: {},
 };
 
+export function getAllowedNextStatuses(user, ticket) {
+  return Object.entries(statusTransitions[ticket.status] ?? {})
+    .filter(([nextStatus, allowedRoles]) =>
+      allowedRoles.includes(user.role) &&
+      (nextStatus !== "EN_COURS" || ticket.technicianId !== null)
+    )
+    .map(([nextStatus]) => nextStatus);
+}
+
 export async function changeTicketStatus(user, ticketId, nextStatus) {
   return prisma.$transaction(async (tx) => {
     const ticket = await getVisibleTicketById(user, ticketId, tx);
