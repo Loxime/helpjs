@@ -35,5 +35,8 @@
     "cross-env": "^10.1.0",
     "prisma": "7.10.1",
     "supertest": "^7.3.2"
+  },
+  "overrides": {
+    "effect": "3.22.1"
   }
 }
