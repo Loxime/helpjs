@@ -1,20 +1,44 @@
 import { HttpError } from "../HttpError.js";
 import { verifyToken } from "../services/auth.service.js";
+import { findActiveUserById } from "../services/users.service.js";
 
-export function loadUser(req, res, next) {
+export async function loadUser(req, res, next) {
   req.user = null;
-  const token = req.cookies.token;
+  res.locals.user = null;
 
-  if (token) {
-    try {
-      req.user = verifyToken(token);
-    } catch {
-      res.clearCookie("token");
-    }
+  const token = req.cookies?.token;
+
+  if (!token) return next();
+
+  let payload;
+
+  try {
+    payload = verifyToken(token);
+  } catch {
+    res.clearCookie("token");
+    return next();
   }
 
-  res.locals.user = req.user;
-  next();
+  if (!Number.isSafeInteger(payload.id) || payload.id <= 0) {
+    res.clearCookie("token");
+    return next();
+  }
+
+  try {
+    const user = await findActiveUserById(payload.id);
+
+    if (!user) {
+      res.clearCookie("token");
+      return next();
+    }
+
+    req.user = user;
+    res.locals.user = user;
+
+    next();
+  } catch (error) {
+    next(error);
+  }
 }
 
 export function requireAuth(req, res, next) {
