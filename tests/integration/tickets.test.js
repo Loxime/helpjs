@@ -6,6 +6,10 @@ import request from "supertest";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/db.js";
 import { signToken } from "../../src/services/auth.service.js";
+import {
+  assignTicket,
+  changeTicketStatus,
+} from "../../src/services/tickets.service.js";
 
 assert.equal(
   process.env.DATABASE_URL,
@@ -968,4 +972,167 @@ test("Les commentaires nécessitent une authentification", async () => {
 
   assert.equal(list.status, 401);
   assert.equal(created.status, 401);
+});
+
+test("Historique : chaque transition conserve ses deux statuts", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    for (const status of ["EN_COURS", "RESOLU"]) {
+      const response = await patchStatusAs(
+        tech, ownAssigned.id, { status }
+      );
+      assert.equal(response.status, 200);
+    }
+
+    const events = await prisma.ticketEvent.findMany({
+      where: { ticketId: ownAssigned.id },
+      orderBy: { id: "asc" },
+    });
+
+    assert.deepEqual(
+      events.map(({ type, actorId, fromStatus, toStatus }) => ({
+        type, actorId, fromStatus, toStatus,
+      })),
+      [
+        {
+          type: "STATUS_CHANGED",
+          actorId: tech.id,
+          fromStatus: "OUVERT",
+          toStatus: "EN_COURS",
+        },
+        {
+          type: "STATUS_CHANGED",
+          actorId: tech.id,
+          fromStatus: "EN_COURS",
+          toStatus: "RESOLU",
+        },
+      ]
+    );
+
+    assert.ok(events.every((event) => event.createdAt instanceof Date));
+  });
+});
+
+test("Historique : attribution, réaffectation et désaffectation", async () => {
+  await withFixture(async ({ admin, tech, ownUnassigned }) => {
+    const replacement = await prisma.user.create({
+      data: {
+        email: `history-tech-${randomUUID()}@example.test`,
+        passwordHash: "hash-fictif",
+        role: "TECH",
+      },
+    });
+
+    try {
+      for (const technicianId of [tech.id, replacement.id, null]) {
+        const response = await patchAssignmentAs(
+          admin, ownUnassigned.id, { technicianId }
+        );
+
+        assert.equal(response.status, 200);
+      }
+
+      const events = await prisma.ticketEvent.findMany({
+        where: { ticketId: ownUnassigned.id },
+        orderBy: { id: "asc" },
+      });
+
+      assert.deepEqual(
+        events.map((event) => ({
+          type: event.type,
+          actorId: event.actorId,
+          from: event.fromTechnicianId,
+          to: event.toTechnicianId,
+        })),
+        [
+          {
+            type: "ASSIGNMENT_CHANGED",
+            actorId: admin.id,
+            from: null,
+            to: tech.id,
+          },
+          {
+            type: "ASSIGNMENT_CHANGED",
+            actorId: admin.id,
+            from: tech.id,
+            to: replacement.id,
+          },
+          {
+            type: "ASSIGNMENT_CHANGED",
+            actorId: admin.id,
+            from: replacement.id,
+            to: null,
+          },
+        ]
+      );
+    } finally {
+      await prisma.user.delete({ where: { id: replacement.id } });
+    }
+  });
+});
+
+test("Historique : répéter une affectation ne crée pas de doublon", async () => {
+  await withFixture(async ({ admin, tech, ownUnassigned }) => {
+    for (let i = 0; i < 2; i++) {
+      const response = await patchAssignmentAs(
+        admin, ownUnassigned.id, { technicianId: tech.id }
+      );
+
+      assert.equal(response.status, 200);
+    }
+
+    const count = await prisma.ticketEvent.count({
+      where: { ticketId: ownUnassigned.id },
+    });
+
+    assert.equal(count, 1);
+  });
+});
+
+test("Historique : une action refusée ne produit aucun événement", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const assignment = await patchAssignmentAs(
+      owner, ownAssigned.id, { technicianId: null }
+    );
+
+    const status = await patchStatusAs(
+      owner, ownAssigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(assignment.status, 403);
+    assert.equal(status.status, 403);
+
+    const count = await prisma.ticketEvent.count({
+      where: { ticketId: ownAssigned.id },
+    });
+
+    assert.equal(count, 0);
+  });
+});
+
+test("Historique : une erreur d'écriture annule les changements", async () => {
+  await withFixture(async ({ tech, ownAssigned, ownUnassigned }) => {
+    const invalidActor = { id: 2147483647, role: "ADMIN" };
+
+    await assert.rejects(
+      changeTicketStatus(invalidActor, ownAssigned.id, "EN_COURS")
+    );
+
+    await assert.rejects(
+      assignTicket(invalidActor, ownUnassigned.id, tech.id)
+    );
+
+    const [statusTicket, assignmentTicket, eventCount] = await Promise.all([
+      prisma.ticket.findUnique({ where: { id: ownAssigned.id } }),
+      prisma.ticket.findUnique({ where: { id: ownUnassigned.id } }),
+      prisma.ticketEvent.count({
+        where: {
+          ticketId: { in: [ownAssigned.id, ownUnassigned.id] },
+        },
+      }),
+    ]);
+
+    assert.equal(statusTicket.status, "OUVERT");
+    assert.equal(assignmentTicket.technicianId, null);
+    assert.equal(eventCount, 0);
+  });
 });

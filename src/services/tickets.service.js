@@ -52,8 +52,8 @@ export async function createTicket(user, data) {
   });
 }
 
-export async function getVisibleTicketById(user, id) {
-  return prisma.ticket.findFirst({
+export async function getVisibleTicketById(user, id, db = prisma) {
+  return db.ticket.findFirst({
     where: {
       id,
       ...visibleTicketsFilter(user),
@@ -67,27 +67,54 @@ export async function assignTicket(user, ticketId, technicianId) {
     throw new HttpError(403, "Accès interdit");
   }
 
-  if (technicianId !== null) {
-    const technician = await prisma.user.findFirst({
-      where: {
-        id: technicianId,
-        role: "TECH",
-        disabledAt: null,
-        anonymizedAt: null,
-      },
-      select: { id: true },
-    });
-
-    if (!technician) {
-      throw new HttpError(400, "Technicien invalide");
-    }
-  }
-
   try {
-    return await prisma.ticket.update({
-      where: { id: ticketId },
-      data: { technicianId },
-      select: ticketSelect,
+    return await prisma.$transaction(async (tx) => {
+      if (technicianId !== null) {
+        const technician = await tx.user.findFirst({
+          where: {
+            id: technicianId,
+            role: "TECH",
+            disabledAt: null,
+            anonymizedAt: null,
+          },
+          select: { id: true },
+        });
+
+        if (!technician) {
+          throw new HttpError(400, "Technicien invalide");
+        }
+      }
+
+      const ticket = await tx.ticket.findUnique({
+        where: { id: ticketId },
+        select: ticketSelect,
+      });
+
+      if (!ticket) {
+        throw new HttpError(404, "Ticket introuvable");
+      }
+
+      if (ticket.technicianId === technicianId) {
+        return ticket;
+      }
+
+      const updated = await tx.ticket.update({
+        where: { id: ticketId },
+        data: { technicianId },
+        select: ticketSelect,
+      });
+
+      await tx.ticketEvent.create({
+        data: {
+          type: "ASSIGNMENT_CHANGED",
+          ticketId,
+          actorId: user.id,
+          fromTechnicianId: ticket.technicianId,
+          toTechnicianId: technicianId,
+        },
+      });
+
+      return updated;
     });
   } catch (error) {
     if (error.code === "P2025") {
@@ -113,46 +140,53 @@ const statusTransitions = {
 };
 
 export async function changeTicketStatus(user, ticketId, nextStatus) {
-  const ticket = await getVisibleTicketById(user, ticketId);
+  return prisma.$transaction(async (tx) => {
+    const ticket = await getVisibleTicketById(user, ticketId, tx);
 
-  if (!ticket) {
-    throw new HttpError(404, "Ticket introuvable");
-  }
+    if (!ticket) {
+      throw new HttpError(404, "Ticket introuvable");
+    }
 
-  const allowedRoles = statusTransitions[ticket.status]?.[nextStatus];
+    const allowedRoles = statusTransitions[ticket.status]?.[nextStatus];
 
-  if (!allowedRoles) {
-    throw new HttpError(409, "Transition de statut invalide");
-  }
+    if (!allowedRoles) {
+      throw new HttpError(409, "Transition de statut invalide");
+    }
 
-  if (!allowedRoles.includes(user.role)) {
-    throw new HttpError(403, "Accès interdit");
-  }
+    if (!allowedRoles.includes(user.role)) {
+      throw new HttpError(403, "Accès interdit");
+    }
 
-  if (nextStatus === "EN_COURS" && ticket.technicianId === null) {
-    throw new HttpError(409, "Aucun technicien assigné");
-  }
+    if (nextStatus === "EN_COURS" && ticket.technicianId === null) {
+      throw new HttpError(409, "Aucun technicien assigné");
+    }
 
-  const result = await prisma.ticket.updateMany({
-    where: {
-      id: ticketId,
-      status: ticket.status,
-      technicianId: ticket.technicianId,
-    },
-    data: {
-      status: nextStatus,
-    },
+    const result = await tx.ticket.updateMany({
+      where: {
+        id: ticketId,
+        status: ticket.status,
+        technicianId: ticket.technicianId,
+      },
+      data: { status: nextStatus },
+    });
+
+    if (result.count !== 1) {
+      throw new HttpError(409, "Ticket modifié entre-temps");
+    }
+
+    await tx.ticketEvent.create({
+      data: {
+        type: "STATUS_CHANGED",
+        ticketId,
+        actorId: user.id,
+        fromStatus: ticket.status,
+        toStatus: nextStatus,
+      },
+    });
+
+    return tx.ticket.findUnique({
+      where: { id: ticketId },
+      select: ticketSelect,
+    });
   });
-
-  if (result.count !== 1) {
-    throw new HttpError(409, "Ticket modifié entre-temps");
-  }
-
-  const updated = await getVisibleTicketById(user, ticketId);
-
-  if (!updated) {
-    throw new HttpError(404, "Ticket introuvable");
-  }
-
-  return updated;
 }
