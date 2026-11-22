@@ -177,3 +177,127 @@ test("Un utilisateur sans ticket reçoit une liste vide", async () => {
     assert.deepEqual(response.body, []);
   });
 });
+
+function postTicketAs(user, body, claimedRole = user.role) {
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    role: claimedRole,
+  });
+
+  return request(app)
+    .post("/api/tickets")
+    .set("Origin", "http://127.0.0.1:3000")
+    .set("Cookie", `token=${token}`)
+    .send(body);
+}
+
+function ticketBody(title, overrides = {}) {
+  return {
+    title,
+    description: "Description détaillée du problème rencontré.",
+    ...overrides,
+  };
+}
+
+async function withCreationFixture(callback) {
+  return withFixture(async (data) => {
+    const title = `Nouveau ticket ${randomUUID()}`;
+
+    try {
+      await callback({ ...data, title });
+    } finally {
+      await prisma.ticket.deleteMany({
+        where: { title },
+      });
+    }
+  });
+}
+
+test("POST /api/tickets crée un ticket pour son auteur", async () => {
+  await withCreationFixture(async ({ owner, title }) => {
+    const response = await postTicketAs(owner, ticketBody(title));
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.title, title);
+    assert.equal(response.body.authorId, owner.id);
+    assert.equal(response.body.priority, "NORMALE");
+    assert.equal(response.body.status, "OUVERT");
+    assert.equal(response.body.technicianId, null);
+    assert.equal(typeof response.body.id, "number");
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: response.body.id },
+    });
+
+    assert.ok(stored);
+    assert.equal(stored.authorId, owner.id);
+  });
+});
+
+test("POST /api/tickets accepte une priorité valide", async () => {
+  await withCreationFixture(async ({ owner, title }) => {
+    const response = await postTicketAs(
+      owner,
+      ticketBody(title, { priority: "HAUTE" })
+    );
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.priority, "HAUTE");
+  });
+});
+
+test("POST /api/tickets ignore les champs métier imposés par le client", async () => {
+  await withCreationFixture(async ({
+    owner,
+    other,
+    tech,
+    title,
+  }) => {
+    const response = await postTicketAs(
+      owner,
+      ticketBody(title, {
+        authorId: other.id,
+        technicianId: tech.id,
+        status: "FERME",
+      }),
+      "ADMIN"
+    );
+
+    assert.equal(response.status, 201);
+    assert.equal(response.body.authorId, owner.id);
+    assert.equal(response.body.technicianId, null);
+    assert.equal(response.body.status, "OUVERT");
+  });
+});
+
+test("POST /api/tickets refuse les données invalides", async () => {
+  await withFixture(async ({ owner }) => {
+    const valid = ticketBody(`Ticket ${randomUUID()}`);
+
+    const invalidBodies = [
+      {},
+      { ...valid, title: "  " },
+      { ...valid, title: "T".repeat(151) },
+      { ...valid, description: "Court" },
+      { ...valid, description: "D".repeat(5001) },
+      { ...valid, priority: "CRITIQUE" },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await postTicketAs(owner, body);
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Données invalides");
+    }
+  });
+});
+
+test("POST /api/tickets refuse un utilisateur non connecté", async () => {
+  const response = await request(app)
+    .post("/api/tickets")
+    .set("Origin", "http://127.0.0.1:3000")
+    .send(ticketBody("Ticket sans connexion"));
+
+  assert.equal(response.status, 401);
+});
