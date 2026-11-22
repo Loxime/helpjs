@@ -1,7 +1,13 @@
 import { Router } from "express";
 
 import { requireAuth } from "../middlewares/auth.js";
-import { listVisibleTickets } from "../services/tickets.service.js";
+import {
+  getVisibleTicketById,
+  listVisibleTickets,
+} from "../services/tickets.service.js";
+import { listTicketComments } from "../services/comments.service.js";
+import { listTicketHistory } from "../services/history.service.js";
+import { HttpError } from "../HttpError.js";
 
 export const router = Router();
 
@@ -32,4 +38,59 @@ router.get("/register", (req, res) => {
 
 router.get("/", (req, res) => {
   res.redirect(req.user ? "/tickets" : "/login");
+});
+
+function parseWebId(value) {
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new HttpError(400, "Identifiant invalide");
+  }
+
+  const id = Number(value);
+
+  if (!Number.isSafeInteger(id) || id > 2147483647) {
+    throw new HttpError(400, "Identifiant invalide");
+  }
+
+  return id;
+}
+
+function parseHistoryCursor(value) {
+  if (value === undefined) {
+    return null;
+  }
+
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
+    throw new HttpError(400, "Pagination invalide");
+  }
+
+  const cursor = Number(value);
+
+  if (!Number.isSafeInteger(cursor) || cursor > 2147483647) {
+    throw new HttpError(400, "Pagination invalide");
+  }
+
+  return cursor;
+}
+
+router.get("/tickets/:id", requireAuth, async (req, res) => {
+  const ticketId = parseWebId(req.params.id);
+
+  const ticket = await getVisibleTicketById(req.user, ticketId);
+
+  if (!ticket) {
+    throw new HttpError(404, "Ticket introuvable");
+  }
+
+  const cursor = parseHistoryCursor(req.query.cursor);
+
+  const [comments, history] = await Promise.all([
+    listTicketComments(req.user, ticketId),
+    listTicketHistory(req.user, ticketId, 20, cursor),
+  ]);
+
+  res.render("ticket", {
+    ticket,
+    comments,
+    history,
+  });
 });

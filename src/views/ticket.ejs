@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticket #<%= ticket.id %> — Helpjs</title>
+
+  <style>
+    :root {
+      font-family: system-ui, sans-serif;
+      color: #172033;
+      background: #f5f7fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; }
+
+    header {
+      padding: 1.25rem;
+      background: white;
+      border-bottom: 1px solid #e4e8ef;
+    }
+
+    header a {
+      color: #304b90;
+      text-decoration: none;
+    }
+
+    main {
+      max-width: 960px;
+      margin: 2.5rem auto;
+      padding: 0 1rem;
+    }
+
+    h1 {
+      margin: .5rem 0;
+      overflow-wrap: anywhere;
+    }
+
+    .muted {
+      color: #627087;
+    }
+
+    .panel {
+      padding: 1.5rem;
+      margin-top: 1.5rem;
+      background: white;
+      border: 1px solid #e4e8ef;
+      border-radius: 12px;
+    }
+
+    .metadata {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 1.5rem;
+    }
+
+    .badge {
+      padding: .4rem .7rem;
+      background: #edf2ff;
+      color: #304b90;
+      border-radius: 999px;
+      font-size: .85rem;
+    }
+
+    .description,
+    .comment-content {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .comment,
+    .event {
+      padding: 1rem 0;
+      border-bottom: 1px solid #edf0f5;
+    }
+
+    .comment:last-child,
+    .event:last-child {
+      border-bottom: none;
+    }
+
+    .comment p {
+      margin-bottom: 0;
+    }
+
+    .history {
+      padding: 0;
+      list-style: none;
+    }
+
+    .next-page {
+      display: inline-block;
+      margin-top: 1rem;
+      color: #304b90;
+    }
+
+    a:focus-visible {
+      outline: 3px solid #a5b4fc;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <a href="/tickets">← Retour aux tickets</a>
+  </header>
+
+  <main>
+    <p class="muted">Ticket #<%= ticket.id %></p>
+
+    <h1><%= ticket.title %></h1>
+
+    <div class="metadata">
+      <span class="badge">Statut : <%= ticket.status %></span>
+      <span class="badge">Priorité : <%= ticket.priority %></span>
+      <span class="badge">
+        Technicien :
+        <%= ticket.technicianId === null
+          ? "Non assigné"
+          : `#${ticket.technicianId}` %>
+      </span>
+    </div>
+
+    <section class="panel">
+      <h2>Description</h2>
+      <p class="description"><%= ticket.description %></p>
+    </section>
+
+    <section class="panel">
+      <h2>Commentaires</h2>
+
+      <% if (comments.length === 0) { %>
+        <p class="muted">Aucun commentaire.</p>
+      <% } else { %>
+        <% for (const comment of comments) { %>
+          <article class="comment">
+            <div class="muted">
+              Auteur #<%= comment.authorId %>
+              —
+              <time datetime="<%= comment.createdAt.toISOString() %>">
+                <%= comment.createdAt.toLocaleString("fr-FR", {
+                  timeZone: "Europe/Paris"
+                }) %>
+              </time>
+            </div>
+
+            <p class="comment-content"><%= comment.content %></p>
+          </article>
+        <% } %>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <h2>Historique</h2>
+
+      <% if (history.items.length === 0) { %>
+        <p class="muted">Aucune intervention sur cette page.</p>
+      <% } else { %>
+        <ol class="history">
+          <% for (const event of history.items) { %>
+            <li class="event" data-event-id="<%= event.id %>">
+              <div>
+                <% if (event.type === "STATUS_CHANGED") { %>
+                  Statut :
+                  <strong><%= event.fromStatus %></strong>
+                  →
+                  <strong><%= event.toStatus %></strong>
+                <% } else { %>
+                  Affectation :
+                  <strong><%= event.fromTechnicianId ?? "Aucun" %></strong>
+                  →
+                  <strong><%= event.toTechnicianId ?? "Aucun" %></strong>
+                <% } %>
+              </div>
+
+              <div class="muted">
+                Par l'utilisateur #<%= event.actorId %>
+                —
+                <time datetime="<%= event.createdAt.toISOString() %>">
+                  <%= event.createdAt.toLocaleString("fr-FR", {
+                    timeZone: "Europe/Paris"
+                  }) %>
+                </time>
+              </div>
+            </li>
+          <% } %>
+        </ol>
+      <% } %>
+
+      <% if (history.nextCursor !== null) { %>
+        <a
+          class="next-page"
+          href="/tickets/<%= ticket.id %>?cursor=<%= history.nextCursor %>"
+        >
+          Interventions suivantes
+        </a>
+      <% } %>
+    </section>
+  </main>
+</body>
+</html>

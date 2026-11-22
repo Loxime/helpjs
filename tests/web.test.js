@@ -298,3 +298,167 @@ test("GET / redirige un utilisateur connecté vers ses tickets", async () => {
     assert.equal(response.headers.location, "/tickets");
   });
 });
+
+function getTicketDetailAs(user, id, query = {}, claimedRole = user.role) {
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    role: claimedRole,
+  });
+
+  return request(app)
+    .get(`/tickets/${id}`)
+    .set("Cookie", `token=${token}`)
+    .query(query);
+}
+
+test("Le détail d'un ticket nécessite une connexion", async () => {
+  const response = await request(app).get("/tickets/1");
+
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.location, "/login");
+});
+
+test("USER consulte le détail et les commentaires de son ticket", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    await prisma.comment.create({
+      data: {
+        content: "Premier commentaire de test",
+        authorId: owner.id,
+        ticketId: ownAssigned.id,
+      },
+    });
+
+    const response = await getTicketDetailAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.headers["content-type"], /text\/html/);
+    assert.ok(response.text.includes(ownAssigned.title));
+    assert.ok(response.text.includes(ownAssigned.description));
+    assert.ok(response.text.includes("Premier commentaire de test"));
+    assert.match(response.text, /Commentaires/);
+    assert.match(response.text, /Historique/);
+  });
+});
+
+test("TECH consulte seulement les tickets assignés", async () => {
+  await withFixture(async ({ tech, ownAssigned, ownUnassigned }) => {
+    const allowed = await getTicketDetailAs(tech, ownAssigned.id);
+    const denied = await getTicketDetailAs(tech, ownUnassigned.id);
+
+    assert.equal(allowed.status, 200);
+    assert.equal(denied.status, 404);
+  });
+});
+
+test("ADMIN consulte les tickets de différents auteurs", async () => {
+  await withFixture(async ({ admin, ownAssigned, otherUnassigned }) => {
+    for (const ticket of [ownAssigned, otherUnassigned]) {
+      const response = await getTicketDetailAs(admin, ticket.id);
+
+      assert.equal(response.status, 200);
+      assert.ok(response.text.includes(ticket.title));
+    }
+  });
+});
+
+test("Le détail masque les tickets des autres utilisateurs", async () => {
+  await withFixture(async ({ owner, otherUnassigned }) => {
+    const denied = await getTicketDetailAs(owner, otherUnassigned.id);
+    const forged = await getTicketDetailAs(
+      owner, otherUnassigned.id, {}, "ADMIN"
+    );
+
+    assert.equal(denied.status, 404);
+    assert.equal(forged.status, 404);
+  });
+});
+
+test("Le détail valide les identifiants et les curseurs", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    for (const id of ["abc", "0", "2147483648"]) {
+      const response = await getTicketDetailAs(admin, id);
+      assert.equal(response.status, 400);
+    }
+
+    const missing = await getTicketDetailAs(admin, 2147483647);
+    assert.equal(missing.status, 404);
+
+    for (const cursor of ["abc", "0", "2147483648"]) {
+      const response = await getTicketDetailAs(
+        admin, ownAssigned.id, { cursor }
+      );
+
+      assert.equal(response.status, 400);
+    }
+  });
+});
+
+test("Le détail échappe les contenus des tickets et commentaires", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { title: '<script>alert("ticket")</script>' },
+    });
+
+    await prisma.comment.create({
+      data: {
+        content: '<img src=x onerror=alert("comment")>',
+        authorId: owner.id,
+        ticketId: ownAssigned.id,
+      },
+    });
+
+    const response = await getTicketDetailAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /&lt;script&gt;/);
+    assert.match(response.text, /&lt;img/);
+    assert.doesNotMatch(response.text, /<script>alert/);
+    assert.doesNotMatch(response.text, /<img src=x/);
+  });
+});
+
+test("L'historique du détail est paginé sans doublon", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    const events = [];
+
+    for (let i = 0; i < 21; i++) {
+      const event = await prisma.ticketEvent.create({
+        data: {
+          type: "STATUS_CHANGED",
+          actorId: admin.id,
+          ticketId: ownAssigned.id,
+          fromStatus: "OUVERT",
+          toStatus: "EN_COURS",
+        },
+      });
+
+      events.push(event);
+    }
+
+    const firstPage = await getTicketDetailAs(admin, ownAssigned.id);
+
+    assert.equal(firstPage.status, 200);
+    assert.match(
+      firstPage.text,
+      new RegExp(`cursor=${events[19].id}`)
+    );
+    assert.doesNotMatch(
+      firstPage.text,
+      new RegExp(`data-event-id="${events[20].id}"`)
+    );
+
+    const secondPage = await getTicketDetailAs(
+      admin,
+      ownAssigned.id,
+      { cursor: String(events[19].id) }
+    );
+
+    assert.equal(secondPage.status, 200);
+    assert.match(
+      secondPage.text,
+      new RegExp(`data-event-id="${events[20].id}"`)
+    );
+  });
+});
