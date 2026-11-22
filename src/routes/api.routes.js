@@ -5,6 +5,7 @@ import { HttpError } from "../HttpError.js";
 import { requireAuth } from "../middlewares/auth.js";
 import {
   assignTicket,
+  changeTicketStatus,
   createTicket,
   getVisibleTicketById,
   listVisibleTickets,
@@ -81,6 +82,27 @@ router.patch("/:id/assignment", async (req, res) => {
     req.user,
     id,
     parsed.data.technicianId
+  );
+
+  res.json(ticket);
+});
+
+const statusSchema = z.strictObject({
+  status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"]),
+});
+
+router.patch("/:id/status", async (req, res) => {
+  const id = parseTicketId(req.params.id);
+  const parsed = statusSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    throw new HttpError(400, "Données invalides");
+  }
+
+  const ticket = await changeTicketStatus(
+    req.user,
+    id,
+    parsed.data.status
   );
 
   res.json(ticket);

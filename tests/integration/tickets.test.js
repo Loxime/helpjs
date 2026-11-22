@@ -585,3 +585,216 @@ test("Une affectation nécessite une connexion", async () => {
 
   assert.equal(response.status, 401);
 });
+
+function patchStatusAs(user, ticketId, body, claimedRole = user.role) {
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    role: claimedRole,
+  });
+
+  return request(app)
+    .patch(`/api/tickets/${ticketId}/status`)
+    .set("Origin", "http://127.0.0.1:3000")
+    .set("Cookie", `token=${token}`)
+    .send(body);
+}
+
+test("TECH démarre puis résout un ticket assigné", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    const started = await patchStatusAs(
+      tech, ownAssigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(started.status, 200);
+    assert.equal(started.body.status, "EN_COURS");
+
+    const resolved = await patchStatusAs(
+      tech, ownAssigned.id, { status: "RESOLU" }
+    );
+
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.status, "RESOLU");
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownAssigned.id },
+    });
+
+    assert.equal(stored.status, "RESOLU");
+  });
+});
+
+test("ADMIN peut faire progresser un ticket", async () => {
+  await withFixture(async ({ admin, otherAssigned }) => {
+    const started = await patchStatusAs(
+      admin, otherAssigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(started.status, 200);
+
+    const resolved = await patchStatusAs(
+      admin, otherAssigned.id, { status: "RESOLU" }
+    );
+
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.status, "RESOLU");
+  });
+});
+
+test("USER peut fermer son ticket résolu", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const response = await patchStatusAs(
+      owner, ownAssigned.id, { status: "FERME" }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, "FERME");
+  });
+});
+
+test("USER peut rouvrir son ticket résolu", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const response = await patchStatusAs(
+      owner, ownAssigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, "EN_COURS");
+  });
+});
+
+test("USER ne peut démarrer un ticket avec un rôle JWT falsifié", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await patchStatusAs(
+      owner,
+      ownAssigned.id,
+      { status: "EN_COURS" },
+      "ADMIN"
+    );
+
+    assert.equal(response.status, 403);
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownAssigned.id },
+    });
+
+    assert.equal(stored.status, "OUVERT");
+  });
+});
+
+test("TECH ne peut modifier un ticket non assigné", async () => {
+  await withFixture(async ({ tech, otherUnassigned }) => {
+    const response = await patchStatusAs(
+      tech, otherUnassigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.error, "Ticket introuvable");
+  });
+});
+
+test("Un ticket non assigné ne peut passer EN_COURS", async () => {
+  await withFixture(async ({ admin, ownUnassigned }) => {
+    const response = await patchStatusAs(
+      admin, ownUnassigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(response.status, 409);
+  });
+});
+
+test("Les transitions invalides sont refusées", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    for (const status of ["OUVERT", "RESOLU", "FERME"]) {
+      const response = await patchStatusAs(
+        admin, ownAssigned.id, { status }
+      );
+
+      assert.equal(response.status, 409);
+    }
+
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "FERME" },
+    });
+
+    const closed = await patchStatusAs(
+      admin, ownAssigned.id, { status: "EN_COURS" }
+    );
+
+    assert.equal(closed.status, 409);
+  });
+});
+
+test("TECH ne peut fermer directement un ticket résolu", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const response = await patchStatusAs(
+      tech, ownAssigned.id, { status: "FERME" }
+    );
+
+    assert.equal(response.status, 403);
+  });
+});
+
+test("Le changement de statut valide les données et l'identifiant", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    const invalidBodies = [
+      {},
+      { status: "INVALIDE" },
+      { status: null },
+      { status: 123 },
+      { status: "EN_COURS", technicianId: 1 },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await patchStatusAs(
+        admin, ownAssigned.id, body
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Données invalides");
+    }
+
+    for (const id of ["abc", "0", "2147483648"]) {
+      const response = await patchStatusAs(
+        admin, id, { status: "EN_COURS" }
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Identifiant invalide");
+    }
+  });
+});
+
+test("Le changement de statut protège les tickets inexistants et l'accès", async () => {
+  await withFixture(async ({ admin }) => {
+    const missing = await patchStatusAs(
+      admin, 2147483647, { status: "EN_COURS" }
+    );
+
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error, "Ticket introuvable");
+
+    const anonymous = await request(app)
+      .patch("/api/tickets/1/status")
+      .set("Origin", "http://127.0.0.1:3000")
+      .send({ status: "EN_COURS" });
+
+    assert.equal(anonymous.status, 401);
+  });
+});

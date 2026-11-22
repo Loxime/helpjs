@@ -97,3 +97,62 @@ export async function assignTicket(user, ticketId, technicianId) {
     throw error;
   }
 }
+
+const statusTransitions = {
+  OUVERT: {
+    EN_COURS: ["TECH", "ADMIN"],
+  },
+  EN_COURS: {
+    RESOLU: ["TECH", "ADMIN"],
+  },
+  RESOLU: {
+    EN_COURS: ["USER", "TECH", "ADMIN"],
+    FERME: ["USER", "ADMIN"],
+  },
+  FERME: {},
+};
+
+export async function changeTicketStatus(user, ticketId, nextStatus) {
+  const ticket = await getVisibleTicketById(user, ticketId);
+
+  if (!ticket) {
+    throw new HttpError(404, "Ticket introuvable");
+  }
+
+  const allowedRoles = statusTransitions[ticket.status]?.[nextStatus];
+
+  if (!allowedRoles) {
+    throw new HttpError(409, "Transition de statut invalide");
+  }
+
+  if (!allowedRoles.includes(user.role)) {
+    throw new HttpError(403, "Accès interdit");
+  }
+
+  if (nextStatus === "EN_COURS" && ticket.technicianId === null) {
+    throw new HttpError(409, "Aucun technicien assigné");
+  }
+
+  const result = await prisma.ticket.updateMany({
+    where: {
+      id: ticketId,
+      status: ticket.status,
+      technicianId: ticket.technicianId,
+    },
+    data: {
+      status: nextStatus,
+    },
+  });
+
+  if (result.count !== 1) {
+    throw new HttpError(409, "Ticket modifié entre-temps");
+  }
+
+  const updated = await getVisibleTicketById(user, ticketId);
+
+  if (!updated) {
+    throw new HttpError(404, "Ticket introuvable");
+  }
+
+  return updated;
+}
