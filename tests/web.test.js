@@ -473,3 +473,41 @@ test("Le tableau de bord propose un lien vers chaque ticket visible", async () =
     assert.ok(!response.text.includes(`href="/tickets/${otherAssigned.id}"`));
   });
 });
+
+test("Un utilisateur peut accéder au formulaire de commentaire", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await getTicketDetailAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(
+      response.text,
+      new RegExp(`action="/api/tickets/${ownAssigned.id}/comments"`)
+    );
+    assert.match(response.text, /id="comment-form"/);
+    assert.match(response.text, /name="content"/);
+  });
+});
+
+test("Un technicien assigné peut accéder au formulaire", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    const response = await getTicketDetailAs(tech, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="comment-form"/);
+  });
+});
+
+test("Un ticket fermé affiche les commentaires sans formulaire", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "FERME" },
+    });
+
+    const response = await getTicketDetailAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /Commentaires/);
+    assert.doesNotMatch(response.text, /id="comment-form"/);
+  });
+});

@@ -101,6 +101,58 @@
       outline: 3px solid #a5b4fc;
       outline-offset: 2px;
     }
+
+    #comment-form {
+      margin-top: 1.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #edf0f5;
+    }
+
+    #comment-form label {
+      display: block;
+      margin-bottom: .65rem;
+      font-weight: 600;
+    }
+
+    #comment-form textarea {
+      width: 100%;
+      padding: .85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font: inherit;
+      resize: vertical;
+    }
+
+    #comment-form button {
+      display: block;
+      margin-top: .85rem;
+      padding: .75rem 1.1rem;
+      border: 0;
+      border-radius: 8px;
+      background: #304b90;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    #comment-form textarea:focus-visible,
+    #comment-form button:focus-visible {
+      outline: 3px solid #a5b4fc;
+      outline-offset: 2px;
+    }
+
+    #comment-form button:disabled {
+      opacity: .6;
+      cursor: wait;
+    }
+
+    #comment-error {
+      color: #a21d29;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
   </style>
 </head>
 
@@ -152,6 +204,31 @@
           </article>
         <% } %>
       <% } %>
+
+      <% if (ticket.status !== "FERME") { %>
+        <form
+          id="comment-form"
+          action="/api/tickets/<%= ticket.id %>/comments"
+          method="post"
+        >
+          <label for="comment-content">Ajouter un commentaire</label>
+          <textarea
+            id="comment-content"
+            name="content"
+            rows="4"
+            maxlength="2000"
+            required
+          ></textarea>
+
+          <p id="comment-error" role="alert" hidden></p>
+
+          <button type="submit">Publier le commentaire</button>
+        </form>
+
+        <noscript>
+          <p>JavaScript est nécessaire pour publier un commentaire.</p>
+        </noscript>
+      <% } %>
     </section>
 
     <section class="panel">
@@ -201,5 +278,56 @@
       <% } %>
     </section>
   </main>
+
+  <script>
+    const commentForm = document.querySelector("#comment-form");
+
+    if (commentForm) {
+      const errorMessage = document.querySelector("#comment-error");
+      const submitButton = commentForm.querySelector('button[type="submit"]');
+
+      commentForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const content = commentForm.elements.namedItem("content").value.trim();
+
+        errorMessage.hidden = true;
+
+        if (!content) {
+          errorMessage.textContent = "Le commentaire ne peut pas être vide.";
+          errorMessage.hidden = false;
+          return;
+        }
+
+        submitButton.disabled = true;
+
+        try {
+          const response = await fetch(commentForm.action, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ content }),
+          });
+
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+            errorMessage.textContent =
+              result.error || "Impossible de publier le commentaire.";
+            errorMessage.hidden = false;
+            return;
+          }
+
+          window.location.reload();
+        } catch {
+          errorMessage.textContent = "Impossible de contacter le serveur.";
+          errorMessage.hidden = false;
+        } finally {
+          submitButton.disabled = false;
+        }
+      });
+    }
+  </script>
 </body>
 </html>
