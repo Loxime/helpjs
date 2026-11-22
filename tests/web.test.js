@@ -256,3 +256,45 @@ test("GET /register reste accessible avec un JWT invalide", async () => {
     /token=;/
   );
 });
+
+test("La connexion propose un lien vers l'inscription", async () => {
+  const response = await request(app).get("/login");
+
+  assert.equal(response.status, 200);
+  assert.match(response.text, /href="\/register"/);
+});
+
+test("Le tableau de bord propose une déconnexion", async () => {
+  await withFixture(async ({ owner }) => {
+    const response = await getDashboard(owner);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /action="\/api\/auth\/logout"/);
+    assert.match(response.text, /Se déconnecter/);
+    assert.match(response.text, /method="post"/);
+  });
+});
+
+test("GET / redirige un visiteur vers la connexion", async () => {
+  const response = await request(app).get("/");
+
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.location, "/login");
+});
+
+test("GET / redirige un utilisateur connecté vers ses tickets", async () => {
+  await withFixture(async ({ owner }) => {
+    const token = signToken({
+      id: owner.id,
+      email: owner.email,
+      role: owner.role,
+    });
+
+    const response = await request(app)
+      .get("/")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.location, "/tickets");
+  });
+});
