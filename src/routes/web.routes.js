@@ -13,3 +13,11 @@ router.get("/tickets", requireAuth, async (req, res) => {
     tickets,
   });
 });
+
+router.get("/login", (req, res) => {
+  if (req.user) {
+    return res.redirect("/tickets");
+  }
+
+  res.render("login");
+});

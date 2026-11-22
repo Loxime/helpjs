@@ -186,3 +186,31 @@ test("Les contenus des tickets sont échappés en HTML", async () => {
     assert.doesNotMatch(response.text, /<img src=x/);
   });
 });
+
+test("GET /login affiche le formulaire de connexion", async () => {
+  const response = await request(app).get("/login");
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers["content-type"], /text\/html/);
+  assert.match(response.text, /Connexion/);
+  assert.match(response.text, /name="email"/);
+  assert.match(response.text, /name="password"/);
+  assert.match(response.text, /\/api\/auth\/login/);
+});
+
+test("GET /login redirige un utilisateur déjà connecté", async () => {
+  await withFixture(async ({ owner }) => {
+    const token = signToken({
+      id: owner.id,
+      email: owner.email,
+      role: owner.role,
+    });
+
+    const response = await request(app)
+      .get("/login")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.location, "/tickets");
+  });
+});
