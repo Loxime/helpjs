@@ -1136,3 +1136,172 @@ test("Historique : une erreur d'écriture annule les changements", async () => {
     assert.equal(eventCount, 0);
   });
 });
+
+function getHistoryAs(user, ticketId, query = {}, claimedRole = user.role) {
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    role: claimedRole,
+  });
+
+  return request(app)
+    .get(`/api/tickets/${ticketId}/history`)
+    .set("Cookie", `token=${token}`)
+    .query(query);
+}
+
+test("Historique API : restitue les interventions chronologiquement", async () => {
+  await withFixture(async ({ owner, tech, admin, ownUnassigned }) => {
+    const assigned = await patchAssignmentAs(
+      admin, ownUnassigned.id, { technicianId: tech.id }
+    );
+    assert.equal(assigned.status, 200);
+
+    for (const status of ["EN_COURS", "RESOLU"]) {
+      const changed = await patchStatusAs(
+        tech, ownUnassigned.id, { status }
+      );
+      assert.equal(changed.status, 200);
+    }
+
+    const response = await getHistoryAs(owner, ownUnassigned.id);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.nextCursor, null);
+    assert.deepEqual(
+      response.body.items.map((event) => event.type),
+      ["ASSIGNMENT_CHANGED", "STATUS_CHANGED", "STATUS_CHANGED"]
+    );
+
+    assert.equal(response.body.items[0].actorId, admin.id);
+    assert.equal(response.body.items[0].fromTechnicianId, null);
+    assert.equal(response.body.items[0].toTechnicianId, tech.id);
+    assert.equal(response.body.items[1].fromStatus, "OUVERT");
+    assert.equal(response.body.items[1].toStatus, "EN_COURS");
+    assert.equal(response.body.items[2].toStatus, "RESOLU");
+
+    assert.ok(response.body.items.every(
+      (event) => event.ticketId === ownUnassigned.id
+        && !("passwordHash" in event)
+    ));
+  });
+});
+
+test("Historique API : TECH assigné et ADMIN peuvent consulter", async () => {
+  await withFixture(async ({ tech, admin, ownAssigned }) => {
+    const changed = await patchStatusAs(
+      admin, ownAssigned.id, { status: "EN_COURS" }
+    );
+    assert.equal(changed.status, 200);
+
+    for (const user of [tech, admin]) {
+      const response = await getHistoryAs(user, ownAssigned.id);
+      assert.equal(response.status, 200);
+      assert.equal(response.body.items.length, 1);
+    }
+  });
+});
+
+test("Historique API : pagination sans doublon", async () => {
+  await withFixture(async ({ admin, tech, ownUnassigned }) => {
+    for (const technicianId of [
+      tech.id, null, tech.id, null, tech.id,
+    ]) {
+      const updated = await patchAssignmentAs(
+        admin, ownUnassigned.id, { technicianId }
+      );
+      assert.equal(updated.status, 200);
+    }
+
+    const ids = [];
+    let cursor = null;
+
+    for (const expectedCount of [2, 2, 1]) {
+      const response = await getHistoryAs(
+        admin,
+        ownUnassigned.id,
+        cursor === null ? { limit: "2" } : { limit: "2", cursor }
+      );
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.items.length, expectedCount);
+
+      ids.push(...response.body.items.map((event) => event.id));
+      cursor = response.body.nextCursor;
+    }
+
+    assert.equal(cursor, null);
+    assert.equal(new Set(ids).size, 5);
+    assert.deepEqual(ids, [...ids].sort((a, b) => a - b));
+  });
+});
+
+test("Historique API : un ticket sans événement retourne une liste vide", async () => {
+  await withFixture(async ({ owner, ownUnassigned }) => {
+    const response = await getHistoryAs(owner, ownUnassigned.id);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body, {
+      items: [],
+      nextCursor: null,
+    });
+  });
+});
+
+test("Historique API : les tickets non accessibles restent masqués", async () => {
+  await withFixture(async ({ owner, tech, otherUnassigned }) => {
+    const cases = [
+      getHistoryAs(owner, otherUnassigned.id),
+      getHistoryAs(tech, otherUnassigned.id),
+      getHistoryAs(owner, otherUnassigned.id, {}, "ADMIN"),
+    ];
+
+    for (const pending of cases) {
+      const response = await pending;
+      assert.equal(response.status, 404);
+      assert.equal(response.body.error, "Ticket introuvable");
+    }
+  });
+});
+
+test("Historique API : un ancien technicien perd l'accès", async () => {
+  await withFixture(async ({ admin, tech, ownAssigned }) => {
+    const updated = await patchAssignmentAs(
+      admin, ownAssigned.id, { technicianId: null }
+    );
+    assert.equal(updated.status, 200);
+
+    const response = await getHistoryAs(tech, ownAssigned.id);
+
+    assert.equal(response.status, 404);
+  });
+});
+
+test("Historique API : valide les identifiants et la pagination", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    for (const id of ["abc", "0", "2147483648"]) {
+      const response = await getHistoryAs(admin, id);
+      assert.equal(response.status, 400);
+    }
+
+    for (const query of [
+      { limit: "0" },
+      { limit: "101" },
+      { limit: "abc" },
+      { cursor: "0" },
+      { cursor: "2147483648" },
+      { cursor: "abc" },
+    ]) {
+      const response = await getHistoryAs(
+        admin, ownAssigned.id, query
+      );
+      assert.equal(response.status, 400);
+    }
+  });
+});
+
+test("Historique API : authentification obligatoire", async () => {
+  const response = await request(app).get("/api/tickets/1/history");
+
+  assert.equal(response.status, 401);
+});

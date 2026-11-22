@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { HttpError } from "../HttpError.js";
 import { requireAuth } from "../middlewares/auth.js";
+import { listTicketHistory } from "../services/history.service.js";
 import { createTicketComment, listTicketComments } from "../services/comments.service.js";
 import {
   assignTicket,
@@ -135,4 +136,45 @@ router.post("/:id/comments", async (req, res) => {
   );
 
   res.status(201).json(comment);
+});
+
+const historyQuerySchema = z.strictObject({
+  limit: z.string().regex(/^[1-9]\d*$/).optional(),
+  cursor: z.string().regex(/^[1-9]\d*$/).optional(),
+});
+
+router.get("/:id/history", async (req, res) => {
+  const id = parseTicketId(req.params.id);
+  const parsed = historyQuerySchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    throw new HttpError(400, "Pagination invalide");
+  }
+
+  const limit = Number(parsed.data.limit ?? "20");
+  const cursor = parsed.data.cursor === undefined
+    ? null
+    : Number(parsed.data.cursor);
+
+  if (
+    !Number.isSafeInteger(limit)
+    || limit < 1
+    || limit > 100
+    || (cursor !== null && (
+      !Number.isSafeInteger(cursor)
+      || cursor < 1
+      || cursor > 2147483647
+    ))
+  ) {
+    throw new HttpError(400, "Pagination invalide");
+  }
+
+  const history = await listTicketHistory(
+    req.user,
+    id,
+    limit,
+    cursor
+  );
+
+  res.json(history);
 });
