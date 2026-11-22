@@ -84,6 +84,20 @@
       border-bottom: 0;
     }
 
+    .ticket-title a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .ticket-title a:hover {
+      text-decoration: underline;
+    }
+
+    .ticket-title a:focus-visible {
+      outline: 3px solid #a5b4fc;
+      outline-offset: 2px;
+    }
+
     .ticket-title {
       font-weight: 650;
     }
@@ -210,7 +224,9 @@
                 <tr>
                   <td>
                     <div class="ticket-title">
-                      #<%= ticket.id %> — <%= ticket.title %>
+                      <a href="/tickets/<%= ticket.id %>">
+                        #<%= ticket.id %> — <%= ticket.title %>
+                      </a>
                     </div>
 
                     <div class="description">

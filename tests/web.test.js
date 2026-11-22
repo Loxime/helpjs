@@ -462,3 +462,14 @@ test("L'historique du détail est paginé sans doublon", async () => {
     );
   });
 });
+
+test("Le tableau de bord propose un lien vers chaque ticket visible", async () => {
+  await withFixture(async ({ owner, ownAssigned, ownUnassigned, otherAssigned }) => {
+    const response = await getDashboard(owner);
+
+    assert.equal(response.status, 200);
+    assert.ok(response.text.includes(`href="/tickets/${ownAssigned.id}"`));
+    assert.ok(response.text.includes(`href="/tickets/${ownUnassigned.id}"`));
+    assert.ok(!response.text.includes(`href="/tickets/${otherAssigned.id}"`));
+  });
+});
