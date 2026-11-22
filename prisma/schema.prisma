@@ -38,6 +38,7 @@ model User {
   tickets         Ticket[]  @relation("TicketAuthor")
   assignedTickets Ticket[]  @relation("TicketTechnician")
   comments        Comment[]
+  ticketEvents    TicketEvent[] @relation("TicketEventActor")
 }
 
 model Ticket {
@@ -56,6 +57,7 @@ model Ticket {
   technician     User?        @relation("TicketTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
 
   comments       Comment[]
+  events         TicketEvent[]
 
   @@index([authorId])
   @@index([technicianId])
@@ -74,4 +76,30 @@ model Comment {
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId])
+}
+
+enum TicketEventType {
+  STATUS_CHANGED
+  ASSIGNMENT_CHANGED
+}
+
+model TicketEvent {
+  id               Int             @id @default(autoincrement())
+  type             TicketEventType
+  createdAt        DateTime        @default(now())
+
+  fromStatus       TicketStatus?
+  toStatus         TicketStatus?
+
+  fromTechnicianId Int?
+  toTechnicianId   Int?
+
+  ticketId         Int
+  ticket           Ticket          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  actorId          Int
+  actor            User            @relation("TicketEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt, id])
+  @@index([actorId])
 }
