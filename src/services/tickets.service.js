@@ -51,3 +51,13 @@ export async function createTicket(user, data) {
     select: ticketSelect,
   });
 }
+
+export async function getVisibleTicketById(user, id) {
+  return prisma.ticket.findFirst({
+    where: {
+      id,
+      ...visibleTicketsFilter(user),
+    },
+    select: ticketSelect,
+  });
+}

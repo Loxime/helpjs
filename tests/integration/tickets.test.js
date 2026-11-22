@@ -301,3 +301,108 @@ test("POST /api/tickets refuse un utilisateur non connecté", async () => {
 
   assert.equal(response.status, 401);
 });
+
+function getTicketAs(user, ticketId, claimedRole = user.role) {
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    role: claimedRole,
+  });
+
+  return request(app)
+    .get(`/api/tickets/${ticketId}`)
+    .set("Cookie", `token=${token}`);
+}
+
+test("GET /api/tickets/:id : USER consulte son ticket", async () => {
+  await withFixture(async ({ owner, ownUnassigned }) => {
+    const response = await getTicketAs(owner, ownUnassigned.id);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.id, ownUnassigned.id);
+    assert.equal(response.body.authorId, owner.id);
+    assert.equal(response.body.status, "OUVERT");
+    assert.equal("passwordHash" in response.body, false);
+  });
+});
+
+test("GET /api/tickets/:id : TECH consulte un ticket assigné", async () => {
+  await withFixture(async ({ tech, otherAssigned }) => {
+    const response = await getTicketAs(tech, otherAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.id, otherAssigned.id);
+  });
+});
+
+test("GET /api/tickets/:id : ADMIN consulte un ticket", async () => {
+  await withFixture(async ({ admin, otherUnassigned }) => {
+    const response = await getTicketAs(admin, otherUnassigned.id);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.id, otherUnassigned.id);
+  });
+});
+
+test("GET /api/tickets/:id : USER ne consulte pas le ticket d'un autre", async () => {
+  await withFixture(async ({ owner, otherUnassigned }) => {
+    const response = await getTicketAs(owner, otherUnassigned.id);
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.error, "Ticket introuvable");
+  });
+});
+
+test("GET /api/tickets/:id : TECH ne consulte pas un ticket non assigné", async () => {
+  await withFixture(async ({ tech, ownUnassigned }) => {
+    const response = await getTicketAs(tech, ownUnassigned.id);
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.error, "Ticket introuvable");
+  });
+});
+
+test("GET /api/tickets/:id : un rôle ADMIN falsifié est ignoré", async () => {
+  await withFixture(async ({ owner, otherUnassigned }) => {
+    const response = await getTicketAs(
+      owner,
+      otherUnassigned.id,
+      "ADMIN"
+    );
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.error, "Ticket introuvable");
+  });
+});
+
+test("GET /api/tickets/:id : identifiants invalides refusés", async () => {
+  await withFixture(async ({ owner }) => {
+    for (const id of [
+      "abc",
+      "0",
+      "-1",
+      "1.5",
+      "9007199254740992",
+    ]) {
+      const response = await getTicketAs(owner, id);
+
+      assert.equal(response.status, 400, `Identifiant : ${id}`);
+      assert.equal(response.body.error, "Identifiant invalide");
+    }
+  });
+});
+
+test("GET /api/tickets/:id : ticket inexistant", async () => {
+  await withFixture(async ({ admin }) => {
+    const response = await getTicketAs(admin, 2147483647);
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.error, "Ticket introuvable");
+  });
+});
+
+test("GET /api/tickets/:id : connexion obligatoire", async () => {
+  const response = await request(app).get("/api/tickets/1");
+
+  assert.equal(response.status, 401);
+});
