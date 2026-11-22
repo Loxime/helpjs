@@ -61,3 +61,39 @@ export async function getVisibleTicketById(user, id) {
     select: ticketSelect,
   });
 }
+
+export async function assignTicket(user, ticketId, technicianId) {
+  if (user.role !== "ADMIN") {
+    throw new HttpError(403, "Accès interdit");
+  }
+
+  if (technicianId !== null) {
+    const technician = await prisma.user.findFirst({
+      where: {
+        id: technicianId,
+        role: "TECH",
+        disabledAt: null,
+        anonymizedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (!technician) {
+      throw new HttpError(400, "Technicien invalide");
+    }
+  }
+
+  try {
+    return await prisma.ticket.update({
+      where: { id: ticketId },
+      data: { technicianId },
+      select: ticketSelect,
+    });
+  } catch (error) {
+    if (error.code === "P2025") {
+      throw new HttpError(404, "Ticket introuvable");
+    }
+
+    throw error;
+  }
+}

@@ -406,3 +406,182 @@ test("GET /api/tickets/:id : connexion obligatoire", async () => {
 
   assert.equal(response.status, 401);
 });
+
+function patchAssignmentAs(user, ticketId, body, claimedRole = user.role) {
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    role: claimedRole,
+  });
+
+  return request(app)
+    .patch(`/api/tickets/${ticketId}/assignment`)
+    .set("Origin", "http://127.0.0.1:3000")
+    .set("Cookie", `token=${token}`)
+    .send(body);
+}
+
+test("ADMIN attribue un ticket à un technicien actif", async () => {
+  await withFixture(async ({ admin, tech, ownUnassigned }) => {
+    const response = await patchAssignmentAs(
+      admin, ownUnassigned.id, { technicianId: tech.id }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.technicianId, tech.id);
+    assert.equal(response.body.authorId, ownUnassigned.authorId);
+    assert.equal(response.body.status, "OUVERT");
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownUnassigned.id },
+    });
+
+    assert.equal(stored.technicianId, tech.id);
+  });
+});
+
+test("ADMIN réaffecte un ticket à un autre technicien", async () => {
+  await withFixture(async ({ admin, tech, ownAssigned }) => {
+    const replacement = await prisma.user.create({
+      data: {
+        email: `tech-${randomUUID()}@example.test`,
+        passwordHash: "hash-fictif",
+        role: "TECH",
+      },
+    });
+
+    try {
+      const response = await patchAssignmentAs(
+        admin, ownAssigned.id, { technicianId: replacement.id }
+      );
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.technicianId, replacement.id);
+      assert.notEqual(response.body.technicianId, tech.id);
+    } finally {
+      await prisma.user.delete({ where: { id: replacement.id } });
+    }
+  });
+});
+
+test("ADMIN désaffecte un ticket", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    const response = await patchAssignmentAs(
+      admin, ownAssigned.id, { technicianId: null }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.technicianId, null);
+  });
+});
+
+test("USER et TECH ne peuvent pas modifier une affectation", async () => {
+  await withFixture(async ({ owner, tech, ownUnassigned }) => {
+    for (const user of [owner, tech]) {
+      const response = await patchAssignmentAs(
+        user,
+        ownUnassigned.id,
+        { technicianId: tech.id },
+        "ADMIN"
+      );
+
+      assert.equal(response.status, 403);
+    }
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownUnassigned.id },
+    });
+
+    assert.equal(stored.technicianId, null);
+  });
+});
+
+test("Une affectation refuse les utilisateurs non éligibles", async () => {
+  await withFixture(async ({ admin, owner, tech, ownUnassigned }) => {
+    for (const technicianId of [owner.id, admin.id, 2147483647]) {
+      const response = await patchAssignmentAs(
+        admin, ownUnassigned.id, { technicianId }
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Technicien invalide");
+    }
+
+    await prisma.user.update({
+      where: { id: tech.id },
+      data: { disabledAt: new Date() },
+    });
+
+    const disabled = await patchAssignmentAs(
+      admin, ownUnassigned.id, { technicianId: tech.id }
+    );
+
+    assert.equal(disabled.status, 400);
+
+    await prisma.user.update({
+      where: { id: tech.id },
+      data: { disabledAt: null, anonymizedAt: new Date() },
+    });
+
+    const anonymized = await patchAssignmentAs(
+      admin, ownUnassigned.id, { technicianId: tech.id }
+    );
+
+    assert.equal(anonymized.status, 400);
+  });
+});
+
+test("Une affectation refuse les données invalides", async () => {
+  await withFixture(async ({ admin, tech, ownUnassigned }) => {
+    const invalidBodies = [
+      {},
+      { technicianId: 0 },
+      { technicianId: "12" },
+      { technicianId: 1.5 },
+      { technicianId: 2147483648 },
+      { technicianId: tech.id, status: "FERME" },
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await patchAssignmentAs(
+        admin, ownUnassigned.id, body
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Données invalides");
+    }
+  });
+});
+
+test("Une affectation refuse un ticket inexistant", async () => {
+  await withFixture(async ({ admin, tech }) => {
+    const response = await patchAssignmentAs(
+      admin, 2147483647, { technicianId: tech.id }
+    );
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.error, "Ticket introuvable");
+  });
+});
+
+test("Une affectation refuse un identifiant de ticket invalide", async () => {
+  await withFixture(async ({ admin, tech }) => {
+    for (const id of ["abc", "0", "2147483648"]) {
+      const response = await patchAssignmentAs(
+        admin, id, { technicianId: tech.id }
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Identifiant invalide");
+    }
+  });
+});
+
+test("Une affectation nécessite une connexion", async () => {
+  const response = await request(app)
+    .patch("/api/tickets/1/assignment")
+    .set("Origin", "http://127.0.0.1:3000")
+    .send({ technicianId: 1 });
+
+  assert.equal(response.status, 401);
+});
