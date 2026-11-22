@@ -214,3 +214,45 @@ test("GET /login redirige un utilisateur déjà connecté", async () => {
     assert.equal(response.headers.location, "/tickets");
   });
 });
+
+test("GET /register affiche le formulaire d'inscription", async () => {
+  const response = await request(app).get("/register");
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers["content-type"], /text\/html/);
+  assert.match(response.text, /Inscription/);
+  assert.match(response.text, /name="email"/);
+  assert.match(response.text, /name="password"/);
+  assert.match(response.text, /name="passwordConfirmation"/);
+  assert.match(response.text, /\/api\/auth\/register/);
+  assert.match(response.text, /href="\/login"/);
+});
+
+test("GET /register redirige un utilisateur déjà connecté", async () => {
+  await withFixture(async ({ owner }) => {
+    const token = signToken({
+      id: owner.id,
+      email: owner.email,
+      role: owner.role,
+    });
+
+    const response = await request(app)
+      .get("/register")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.location, "/tickets");
+  });
+});
+
+test("GET /register reste accessible avec un JWT invalide", async () => {
+  const response = await request(app)
+    .get("/register")
+    .set("Cookie", "token=invalid-token");
+
+  assert.equal(response.status, 200);
+  assert.match(
+    (response.headers["set-cookie"] ?? []).join("; "),
+    /token=;/
+  );
+});
