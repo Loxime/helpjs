@@ -2,13 +2,31 @@ import { HttpError } from "../HttpError.js";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 
+export function validateCsrfConfiguration() {
+  if (process.env.NODE_ENV !== "production") return;
+
+  const origin = process.env.APP_ORIGIN;
+  let parsed;
+
+  try {
+    parsed = new URL(origin);
+  } catch {
+    throw new Error("APP_ORIGIN doit être une origine HTTPS valide");
+  }
+
+  if (parsed.protocol !== "https:" || parsed.origin !== origin) {
+    throw new Error("APP_ORIGIN doit être une origine HTTPS valide");
+  }
+}
+
 function allowedOrigins() {
-  if (process.env.APP_ORIGIN) {
+  if (process.env.NODE_ENV === "production") {
+    validateCsrfConfiguration();
     return [process.env.APP_ORIGIN];
   }
 
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("APP_ORIGIN doit être configurée en production");
+  if (process.env.APP_ORIGIN) {
+    return [process.env.APP_ORIGIN];
   }
 
   const port = process.env.PORT || "3000";

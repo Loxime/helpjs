@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcrypt";
 import request from "supertest";
+import { spawnSync } from "node:child_process";
 import express from "express";
 import { errorHandler } from "../src/middlewares/errors.js";
 
@@ -329,6 +330,84 @@ test("CSRF : refuse une configuration de production sans APP_ORIGIN", async () =
         delete process.env[key];
       } else {
         process.env[key] = value;
+      }
+    }
+  }
+});
+
+function startAppWithOrigin(origin) {
+  return spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", 'import("./src/app.js")'],
+    {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        APP_ORIGIN: origin,
+      },
+    }
+  );
+}
+
+test("Production : refuse une origine absente au démarrage", () => {
+  const result = startAppWithOrigin("");
+
+  assert.equal(result.error, undefined);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /APP_ORIGIN/);
+});
+
+test("Production : refuse une origine HTTP au démarrage", () => {
+  const result = startAppWithOrigin("http://helpjs.example.test");
+
+  assert.equal(result.error, undefined);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /APP_ORIGIN/);
+});
+
+test("Production : accepte une origine HTTPS valide", () => {
+  const result = startAppWithOrigin("https://helpjs.example.test");
+
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("Production : le cookie JWT possède l'attribut Secure", async () => {
+  const previous = {
+    nodeEnv: process.env.NODE_ENV,
+    appOrigin: process.env.APP_ORIGIN,
+  };
+
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.APP_ORIGIN = "https://helpjs.example.test";
+
+    await withUser(async (user) => {
+      const response = await request(app)
+        .post("/api/auth/login")
+        .set("Origin", process.env.APP_ORIGIN)
+        .send({ email: user.email, password });
+
+      assert.equal(response.status, 200);
+
+      const cookie = response.headers["set-cookie"]?.[0];
+
+      assert.ok(cookie);
+      assert.match(cookie, /;\s*Secure(?:;|$)/i);
+      assert.match(cookie, /HttpOnly/i);
+      assert.match(cookie, /SameSite=Lax/i);
+    });
+  } finally {
+    for (const [name, value] of [
+      ["NODE_ENV", previous.nodeEnv],
+      ["APP_ORIGIN", previous.appOrigin],
+    ]) {
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
       }
     }
   }
