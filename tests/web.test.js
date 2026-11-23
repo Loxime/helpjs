@@ -601,3 +601,94 @@ test("Un rôle ADMIN falsifié ne débloque pas les actions", async () => {
     assert.doesNotMatch(response.text, /id="status-form"/);
   });
 });
+
+test("ADMIN dispose du formulaire d'affectation", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    const response = await getTicketDetailAs(admin, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="assignment-form"/);
+    assert.match(response.text, /name="technicianId"/);
+    assert.match(
+      response.text,
+      new RegExp(`action="/api/tickets/${ownAssigned.id}/assignment"`)
+    );
+  });
+});
+
+test("ADMIN voit le technicien actuel et peut désaffecter", async () => {
+  await withFixture(async ({ admin, tech, ownAssigned }) => {
+    const response = await getTicketDetailAs(admin, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.ok(response.text.includes(tech.email));
+    assert.ok(response.text.includes(`value="${tech.id}" selected`));
+    assert.match(response.text, /value=""[^>]*>Non assigné/);
+  });
+});
+
+test("Un ticket non assigné propose l'option Non assigné", async () => {
+  await withFixture(async ({ admin, ownUnassigned }) => {
+    const response = await getTicketDetailAs(admin, ownUnassigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /value="" selected>Non assigné/);
+  });
+});
+
+test("USER et TECH ne disposent pas du formulaire d'affectation", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    for (const user of [owner, tech]) {
+      const response = await getTicketDetailAs(user, ownAssigned.id);
+
+      assert.equal(response.status, 200);
+      assert.doesNotMatch(response.text, /id="assignment-form"/);
+    }
+
+    const forged = await getTicketDetailAs(
+      owner,
+      ownAssigned.id,
+      {},
+      "ADMIN"
+    );
+
+    assert.equal(forged.status, 200);
+    assert.doesNotMatch(forged.text, /id="assignment-form"/);
+  });
+});
+
+test("Le formulaire exclut les techniciens inactifs", async () => {
+  await withFixture(async ({ admin, tech, owner, ownAssigned }) => {
+    const inactive = await prisma.user.create({
+      data: {
+        email: `inactive-${randomUUID()}@example.test`,
+        passwordHash: "hash-fictif",
+        role: "TECH",
+        disabledAt: new Date(),
+      },
+    });
+
+    const anonymized = await prisma.user.create({
+      data: {
+        email: `anon-${randomUUID()}@example.test`,
+        passwordHash: "hash-fictif",
+        role: "TECH",
+        anonymizedAt: new Date(),
+      },
+    });
+
+    try {
+      const response = await getTicketDetailAs(admin, ownAssigned.id);
+
+      assert.equal(response.status, 200);
+      assert.ok(response.text.includes(tech.email));
+      assert.ok(!response.text.includes(inactive.email));
+      assert.ok(!response.text.includes(anonymized.email));
+      assert.ok(!response.text.includes(owner.email));
+    } finally {
+      await prisma.user.deleteMany({
+        where: { id: { in: [inactive.id, anonymized.id] } },
+      });
+    }
+  });
+});

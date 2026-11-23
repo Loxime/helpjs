@@ -8,6 +8,7 @@ import {
 } from "../services/tickets.service.js";
 import { listTicketComments } from "../services/comments.service.js";
 import { listTicketHistory } from "../services/history.service.js";
+import { listActiveTechnicians } from "../services/users.service.js";
 import { HttpError } from "../HttpError.js";
 
 export const router = Router();
@@ -89,10 +90,17 @@ router.get("/tickets/:id", requireAuth, async (req, res) => {
     listTicketHistory(req.user, ticketId, 20, cursor),
   ]);
 
+  const canAssign = req.user.role === "ADMIN";
+  const technicians = canAssign
+    ? await listActiveTechnicians()
+    : [];
+
   res.render("ticket", {
     ticket,
     comments,
     history,
     allowedStatuses: getAllowedNextStatuses(req.user, ticket),
+    canAssign,
+    technicians,
   });
 });

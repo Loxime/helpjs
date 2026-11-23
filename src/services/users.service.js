@@ -14,3 +14,22 @@ export async function findActiveUserById(id) {
     },
   });
 }
+
+
+export async function listActiveTechnicians() {
+  return prisma.user.findMany({
+    where: {
+      role: "TECH",
+      disabledAt: null,
+      anonymizedAt: null,
+    },
+    select: {
+      id: true,
+      email: true,
+    },
+    orderBy: [
+      { email: "asc" },
+      { id: "asc" },
+    ],
+  });
+}
