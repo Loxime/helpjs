@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { requireAuth } from "../middlewares/auth.js";
 import {
+  getAllowedNextStatuses,
   getVisibleTicketById,
   listVisibleTickets,
 } from "../services/tickets.service.js";
@@ -92,5 +93,6 @@ router.get("/tickets/:id", requireAuth, async (req, res) => {
     ticket,
     comments,
     history,
+    allowedStatuses: getAllowedNextStatuses(req.user, ticket),
   });
 });

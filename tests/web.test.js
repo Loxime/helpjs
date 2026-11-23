@@ -511,3 +511,93 @@ test("Un ticket fermé affiche les commentaires sans formulaire", async () => {
     assert.doesNotMatch(response.text, /id="comment-form"/);
   });
 });
+
+test("TECH peut démarrer un ticket ouvert qui lui est assigné", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    const response = await getTicketDetailAs(tech, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="status-form"/);
+    assert.match(response.text, /value="EN_COURS"/);
+    assert.doesNotMatch(response.text, /value="RESOLU"/);
+    assert.match(
+      response.text,
+      new RegExp(`action="/api/tickets/${ownAssigned.id}/status"`)
+    );
+  });
+});
+
+test("USER peut rouvrir ou fermer son ticket résolu", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const opened = await getTicketDetailAs(owner, ownAssigned.id);
+    assert.equal(opened.status, 200);
+    assert.doesNotMatch(opened.text, /id="status-form"/);
+
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const resolved = await getTicketDetailAs(owner, ownAssigned.id);
+
+    assert.equal(resolved.status, 200);
+    assert.match(resolved.text, /value="EN_COURS"/);
+    assert.match(resolved.text, /value="FERME"/);
+  });
+});
+
+test("ADMIN ne peut démarrer un ticket sans technicien", async () => {
+  await withFixture(async ({ admin, ownAssigned, ownUnassigned }) => {
+    const assigned = await getTicketDetailAs(admin, ownAssigned.id);
+    const unassigned = await getTicketDetailAs(admin, ownUnassigned.id);
+
+    assert.equal(assigned.status, 200);
+    assert.match(assigned.text, /value="EN_COURS"/);
+
+    assert.equal(unassigned.status, 200);
+    assert.doesNotMatch(unassigned.text, /id="status-form"/);
+  });
+});
+
+test("TECH peut résoudre un ticket en cours mais pas le fermer", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "EN_COURS" },
+    });
+
+    const response = await getTicketDetailAs(tech, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /value="RESOLU"/);
+    assert.doesNotMatch(response.text, /value="FERME"/);
+  });
+});
+
+test("Un ticket fermé ne présente aucune action de statut", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "FERME" },
+    });
+
+    const response = await getTicketDetailAs(admin, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(response.text, /id="status-form"/);
+  });
+});
+
+test("Un rôle ADMIN falsifié ne débloque pas les actions", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await getTicketDetailAs(
+      owner,
+      ownAssigned.id,
+      {},
+      "ADMIN"
+    );
+
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(response.text, /id="status-form"/);
+  });
+});
