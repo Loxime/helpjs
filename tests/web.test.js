@@ -692,3 +692,60 @@ test("Le formulaire exclut les techniciens inactifs", async () => {
     }
   });
 });
+
+test("La création d'un ticket nécessite une connexion", async () => {
+  const response = await request(app).get("/tickets/new");
+
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.location, "/login");
+});
+
+test("USER accède à la page de création", async () => {
+  await withFixture(async ({ owner }) => {
+    const response = await getDashboard(owner);
+    assert.equal(response.status, 200);
+
+    const token = signToken(owner);
+    const page = await request(app)
+      .get("/tickets/new")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(page.status, 200);
+    assert.match(page.headers["content-type"], /text\/html/);
+    assert.match(page.text, /Nouveau ticket/);
+  });
+});
+
+test("TECH et ADMIN accèdent à la création de tickets", async () => {
+  await withFixture(async ({ tech, admin }) => {
+    for (const user of [tech, admin]) {
+      const token = signToken(user);
+
+      const response = await request(app)
+        .get("/tickets/new")
+        .set("Cookie", `token=${token}`);
+
+      assert.equal(response.status, 200);
+    }
+  });
+});
+
+test("Le formulaire utilise les champs de l'API existante", async () => {
+  await withFixture(async ({ owner }) => {
+    const token = signToken(owner);
+
+    const response = await request(app)
+      .get("/tickets/new")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /action="\/api\/tickets"/);
+    assert.match(response.text, /name="title"/);
+    assert.match(response.text, /name="description"/);
+    assert.match(response.text, /name="priority"/);
+
+    for (const priority of ["BASSE", "NORMALE", "HAUTE"]) {
+      assert.ok(response.text.includes(`value="${priority}"`));
+    }
+  });
+});

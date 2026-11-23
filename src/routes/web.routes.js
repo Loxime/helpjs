@@ -74,6 +74,10 @@ function parseHistoryCursor(value) {
   return cursor;
 }
 
+router.get("/tickets/new", requireAuth, (req, res) => {
+  res.render("new-ticket");
+});
+
 router.get("/tickets/:id", requireAuth, async (req, res) => {
   const ticketId = parseWebId(req.params.id);
 

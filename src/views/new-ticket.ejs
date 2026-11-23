@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nouveau ticket — Helpjs</title>
+
+  <style>
+    :root {
+      font-family: system-ui, sans-serif;
+      color: #172033;
+      background: #f5f7fb;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+
+    header {
+      padding: 1.25rem;
+      background: white;
+      border-bottom: 1px solid #e4e8ef;
+    }
+
+    main {
+      max-width: 720px;
+      margin: 2.5rem auto;
+      padding: 0 1rem;
+    }
+
+    .panel {
+      background: white;
+      padding: 2rem;
+      border: 1px solid #e4e8ef;
+      border-radius: 12px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin: 1.25rem 0 .5rem;
+    }
+
+    input, textarea, select {
+      display: block;
+      width: 100%;
+      padding: .85rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font: inherit;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    button {
+      margin-top: 1.5rem;
+      padding: .85rem 1.25rem;
+      border: none;
+      border-radius: 8px;
+      background: #304b90;
+      color: white;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: .6; }
+    a { color: #304b90; }
+
+    :focus-visible {
+      outline: 3px solid #a5b4fc;
+      outline-offset: 2px;
+    }
+
+    #ticket-error { color: #a21d29; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/tickets">← Retour aux tickets</a>
+  </header>
+
+  <main>
+    <h1>Nouveau ticket</h1>
+
+    <div class="panel">
+      <form id="create-ticket-form" action="/api/tickets" method="post">
+        <label for="title">Titre</label>
+        <input
+          id="title"
+          name="title"
+          minlength="3"
+          maxlength="150"
+          required
+        >
+
+        <label for="description">Description du problème</label>
+        <textarea
+          id="description"
+          name="description"
+          rows="7"
+          minlength="10"
+          maxlength="5000"
+          required
+        ></textarea>
+
+        <label for="priority">Priorité</label>
+        <select id="priority" name="priority">
+          <option value="BASSE">Basse</option>
+          <option value="NORMALE" selected>Normale</option>
+          <option value="HAUTE">Haute</option>
+        </select>
+
+        <p id="ticket-error" role="alert" hidden></p>
+
+        <button type="submit">Créer le ticket</button>
+      </form>
+
+      <noscript>
+        <p>JavaScript est nécessaire pour créer un ticket.</p>
+      </noscript>
+    </div>
+  </main>
+
+  <script>
+    const form = document.querySelector("#create-ticket-form");
+    const errorMessage = document.querySelector("#ticket-error");
+    const button = form.querySelector('button[type="submit"]');
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      errorMessage.hidden = true;
+      button.disabled = true;
+
+      const data = {
+        title: form.elements.namedItem("title").value.trim(),
+        description: form.elements.namedItem("description").value.trim(),
+        priority: form.elements.namedItem("priority").value,
+      };
+
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          errorMessage.textContent =
+            typeof result.error === "string"
+              ? result.error
+              : "Impossible de créer le ticket.";
+          errorMessage.hidden = false;
+          return;
+        }
+
+        if (!Number.isSafeInteger(result.id) || result.id < 1) {
+          throw new Error("Réponse de création invalide");
+        }
+
+        window.location.assign(`/tickets/${result.id}`);
+      } catch {
+        errorMessage.textContent = "Impossible de finaliser la création.";
+        errorMessage.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
