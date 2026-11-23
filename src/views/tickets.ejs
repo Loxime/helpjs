@@ -170,6 +170,35 @@
       margin: .4rem 0 0;
     }
 
+
+    .dashboard-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 1rem;
+    }
+
+    .create-ticket-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: .75rem 1.15rem;
+      border-radius: 8px;
+      background: #304b90;
+      color: white;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background .15s ease;
+    }
+
+    .create-ticket-link:hover {
+      background: #243b75;
+    }
+
+    .create-ticket-link:focus-visible {
+      outline: 3px solid #a5b4fc;
+      outline-offset: 2px;
+    }
+
   </style>
 </head>
 <body>
@@ -197,6 +226,12 @@
       <%= tickets.length %> ticket(s) accessibles —
       <%= user.email %>
     </p>
+
+    <div class="dashboard-actions">
+      <a class="create-ticket-link" href="/tickets/new">
+        + Nouveau ticket
+      </a>
+    </div>
 
     <section class="panel" aria-label="Liste des tickets">
       <% if (tickets.length === 0) { %>

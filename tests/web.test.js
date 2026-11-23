@@ -749,3 +749,15 @@ test("Le formulaire utilise les champs de l'API existante", async () => {
     }
   });
 });
+
+test("Tous les utilisateurs connectés disposent du lien Nouveau ticket", async () => {
+  await withFixture(async ({ owner, tech, admin, empty }) => {
+    for (const user of [owner, tech, admin, empty]) {
+      const response = await getDashboard(user);
+
+      assert.equal(response.status, 200);
+      assert.match(response.text, /href="\/tickets\/new"/);
+      assert.match(response.text, /Nouveau ticket/);
+    }
+  });
+});
