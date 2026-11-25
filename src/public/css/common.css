@@ -1,0 +1,10 @@
+:root {
+  --helpjs-text: #172033;
+  --helpjs-background: #f5f7fb;
+  --helpjs-surface: #ffffff;
+  --helpjs-primary: #304b90;
+  --helpjs-border: #e4e8ef;
+  --helpjs-muted: #627087;
+  --helpjs-error: #a21d29;
+  --helpjs-focus: #a5b4fc;
+}

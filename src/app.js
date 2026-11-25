@@ -19,6 +19,18 @@ app.set("views", fileURLToPath(new URL("./views/", import.meta.url)));
 app.use(express.json());
 app.use(cookieParser());
 
+app.use(
+  "/assets",
+  express.static(
+    fileURLToPath(new URL("./public/", import.meta.url)),
+    {
+      index: false,
+      dotfiles: "deny",
+      redirect: false,
+    },
+  ),
+);
+
 app.use(requireSameOrigin);
 
 app.use(loadUser);
