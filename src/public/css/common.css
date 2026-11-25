@@ -104,3 +104,90 @@
   margin-top: 1.5rem;
   text-align: center;
 }
+
+/* Création de tickets */
+
+.ticket-create-page {
+  box-sizing: border-box;
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: var(--helpjs-text);
+  background: var(--helpjs-background);
+}
+
+.ticket-create-page * {
+  box-sizing: border-box;
+}
+
+.ticket-create-page header {
+  padding: 1.25rem;
+  background: var(--helpjs-surface);
+  border-bottom: 1px solid var(--helpjs-border);
+}
+
+.ticket-create-page main {
+  max-width: 720px;
+  margin: 2.5rem auto;
+  padding: 0 1rem;
+}
+
+.ticket-create-page .panel {
+  padding: 2rem;
+  background: var(--helpjs-surface);
+  border: 1px solid var(--helpjs-border);
+  border-radius: 12px;
+}
+
+.ticket-create-page label {
+  display: block;
+  margin: 1.25rem 0 .5rem;
+  font-weight: 600;
+}
+
+.ticket-create-page input,
+.ticket-create-page textarea,
+.ticket-create-page select {
+  display: block;
+  width: 100%;
+  padding: .85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.ticket-create-page textarea {
+  resize: vertical;
+}
+
+.ticket-create-page button {
+  margin-top: 1.5rem;
+  padding: .85rem 1.25rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--helpjs-primary);
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ticket-create-page button:disabled {
+  opacity: .6;
+}
+
+.ticket-create-page a {
+  color: var(--helpjs-primary);
+}
+
+.ticket-create-page :focus-visible {
+  outline: 3px solid var(--helpjs-focus);
+  outline-offset: 2px;
+}
+
+.ticket-create-page #ticket-error {
+  color: var(--helpjs-error);
+}
+
+.ticket-create-page [hidden] {
+  display: none !important;
+}

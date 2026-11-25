@@ -761,3 +761,34 @@ test("Tous les utilisateurs connectés disposent du lien Nouveau ticket", async 
     }
   });
 });
+
+test("La création de tickets utilise le CSS partagé", async () => {
+  await withFixture(async ({ owner }) => {
+    const token = signToken(owner);
+
+    const page = await request(app)
+      .get("/tickets/new")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(page.status, 200);
+
+    assert.match(
+      page.text,
+      /<link rel="stylesheet" href="\/assets\/css\/common\.css">/
+    );
+
+    assert.match(
+      page.text,
+      /<body class="ticket-create-page">/
+    );
+
+    assert.doesNotMatch(page.text, /<style>/);
+
+    const stylesheet = await request(app)
+      .get("/assets/css/common.css");
+
+    assert.equal(stylesheet.status, 200);
+    assert.match(stylesheet.text, /\.ticket-create-page main\s*\{/);
+    assert.match(stylesheet.text, /\.ticket-create-page \.panel\s*\{/);
+  });
+});

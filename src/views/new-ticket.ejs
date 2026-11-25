@@ -5,79 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nouveau ticket — Helpjs</title>
 
-  <style>
-    :root {
-      font-family: system-ui, sans-serif;
-      color: #172033;
-      background: #f5f7fb;
-    }
-
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-
-    header {
-      padding: 1.25rem;
-      background: white;
-      border-bottom: 1px solid #e4e8ef;
-    }
-
-    main {
-      max-width: 720px;
-      margin: 2.5rem auto;
-      padding: 0 1rem;
-    }
-
-    .panel {
-      background: white;
-      padding: 2rem;
-      border: 1px solid #e4e8ef;
-      border-radius: 12px;
-    }
-
-    label {
-      display: block;
-      font-weight: 600;
-      margin: 1.25rem 0 .5rem;
-    }
-
-    input, textarea, select {
-      display: block;
-      width: 100%;
-      padding: .85rem;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      font: inherit;
-    }
-
-    textarea {
-      resize: vertical;
-    }
-
-    button {
-      margin-top: 1.5rem;
-      padding: .85rem 1.25rem;
-      border: none;
-      border-radius: 8px;
-      background: #304b90;
-      color: white;
-      font: inherit;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    button:disabled { opacity: .6; }
-    a { color: #304b90; }
-
-    :focus-visible {
-      outline: 3px solid #a5b4fc;
-      outline-offset: 2px;
-    }
-
-    #ticket-error { color: #a21d29; }
-    [hidden] { display: none !important; }
-  </style>
+  <link rel="stylesheet" href="/assets/css/common.css">
 </head>
-<body>
+<body class="ticket-create-page">
   <header>
     <a href="/tickets">← Retour aux tickets</a>
   </header>
