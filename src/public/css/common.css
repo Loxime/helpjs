@@ -8,3 +8,88 @@
   --helpjs-error: #a21d29;
   --helpjs-focus: #a5b4fc;
 }
+
+/* Pages d'authentification */
+
+.auth-page {
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+  color: var(--helpjs-text);
+  background: var(--helpjs-background);
+}
+
+.auth-page *,
+.auth-page *::before,
+.auth-page *::after {
+  box-sizing: border-box;
+}
+
+.auth-page main {
+  width: 100%;
+  max-width: 420px;
+  padding: 2rem;
+  background: var(--helpjs-surface);
+  border: 1px solid var(--helpjs-border);
+  border-radius: 12px;
+}
+
+.auth-page h1 {
+  margin: 0 0 .5rem;
+}
+
+.auth-page p {
+  color: var(--helpjs-muted);
+}
+
+.auth-page label {
+  display: block;
+  margin: 1.5rem 0 .5rem;
+  font-weight: 600;
+}
+
+.auth-page input {
+  width: 100%;
+  padding: .85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.auth-page input:focus-visible,
+.auth-page button:focus-visible,
+.auth-page a:focus-visible {
+  outline: 3px solid var(--helpjs-focus);
+  outline-offset: 2px;
+}
+
+.auth-page button {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: .9rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--helpjs-primary);
+  color: white;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-page button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.auth-page .error {
+  color: var(--helpjs-error);
+  margin-top: 1rem;
+}
+
+.auth-page [hidden] {
+  display: none !important;
+}
