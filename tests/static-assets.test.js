@@ -38,3 +38,27 @@ test("La page de connexion utilise le CSS partagé", async () => {
   assert.match(stylesheet.text, /\.auth-page main\s*\{/);
   assert.match(stylesheet.text, /\.auth-page button\s*\{/);
 });
+
+test("La page d'inscription utilise le CSS partagé", async () => {
+  const [page, stylesheet] = await Promise.all([
+    request(app).get("/register"),
+    request(app).get("/assets/css/common.css"),
+  ]);
+
+  assert.equal(page.status, 200);
+  assert.equal(stylesheet.status, 200);
+
+  assert.match(
+    page.text,
+    /<link rel="stylesheet" href="\/assets\/css\/common\.css">/
+  );
+
+  assert.match(
+    page.text,
+    /<body class="auth-page auth-page--register">/
+  );
+
+  assert.doesNotMatch(page.text, /<style>/);
+  assert.match(stylesheet.text, /\.auth-page--register label\s*\{/);
+  assert.match(stylesheet.text, /\.auth-page--register \.footer\s*\{/);
+});

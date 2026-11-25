@@ -93,3 +93,14 @@
 .auth-page [hidden] {
   display: none !important;
 }
+
+/* Particularités de la page d'inscription */
+
+.auth-page--register label {
+  margin: 1.25rem 0 .5rem;
+}
+
+.auth-page--register .footer {
+  margin-top: 1.5rem;
+  text-align: center;
+}
