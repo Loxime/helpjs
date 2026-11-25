@@ -792,3 +792,28 @@ test("La création de tickets utilise le CSS partagé", async () => {
     assert.match(stylesheet.text, /\.ticket-create-page \.panel\s*\{/);
   });
 });
+
+test("Le tableau de bord charge ses feuilles CSS externes", async () => {
+  await withFixture(async ({ owner }) => {
+    const page = await getDashboard(owner);
+
+    assert.equal(page.status, 200);
+    assert.match(
+      page.text,
+      /href="\/assets\/css\/common\.css"/
+    );
+    assert.match(
+      page.text,
+      /href="\/assets\/css\/tickets\.css"/
+    );
+    assert.doesNotMatch(page.text, /<style>/);
+
+    const css = await request(app)
+      .get("/assets/css/tickets.css");
+
+    assert.equal(css.status, 200);
+    assert.match(css.headers["content-type"], /text\/css/);
+    assert.match(css.text, /\.ticket-title/);
+    assert.match(css.text, /\.create-ticket-link/);
+  });
+});
