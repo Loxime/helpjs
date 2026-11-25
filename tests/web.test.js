@@ -817,3 +817,39 @@ test("Le tableau de bord charge ses feuilles CSS externes", async () => {
     assert.match(css.text, /\.create-ticket-link/);
   });
 });
+
+test("Le détail d'un ticket charge ses feuilles CSS externes", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    const page = await getTicketDetailAs(admin, ownAssigned.id);
+
+    assert.equal(page.status, 200);
+
+    assert.match(
+      page.text,
+      /href="\/assets\/css\/common\.css"/
+    );
+
+    assert.match(
+      page.text,
+      /href="\/assets\/css\/ticket\.css"/
+    );
+
+    assert.doesNotMatch(page.text, /<style>/);
+
+    const stylesheet = await request(app)
+      .get("/assets/css/ticket.css");
+
+    assert.equal(stylesheet.status, 200);
+    assert.match(stylesheet.headers["content-type"], /text\/css/);
+
+    assert.match(stylesheet.text, /\.panel/);
+    assert.match(stylesheet.text, /#comment-form/);
+    assert.match(stylesheet.text, /#status-form/);
+    assert.match(stylesheet.text, /#assignment-form/);
+
+    assert.equal(
+      (page.text.match(/<script>/g) ?? []).length,
+      3
+    );
+  });
+});
