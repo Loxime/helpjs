@@ -1382,3 +1382,245 @@ test("Le client temps réel actualise statut et commentaires sans HTML injecté"
     2
   );
 });
+
+function getAdminUsersPage(user, claimedRole = user?.role) {
+  const call = request(app).get("/admin/users");
+
+  return user
+    ? call.set("Cookie", `token=${signToken({
+        ...user,
+        role: claimedRole,
+      })}`)
+    : call;
+}
+
+test("Administration web : connexion obligatoire", async () => {
+  const response = await getAdminUsersPage(null);
+
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.location, "/login");
+});
+
+test("Administration web : USER, TECH et JWT falsifié refusés", async () => {
+  await withFixture(async ({ owner, tech }) => {
+    assert.equal((await getAdminUsersPage(owner)).status, 403);
+    assert.equal((await getAdminUsersPage(tech)).status, 403);
+
+    assert.equal(
+      (await getAdminUsersPage(owner, "ADMIN")).status,
+      403
+    );
+  });
+});
+
+test("Administration web : ADMIN voit les comptes et les rôles", async () => {
+  await withFixture(async ({ admin, owner, tech }) => {
+    const response = await getAdminUsersPage(admin);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /Gestion des utilisateurs/);
+
+    for (const user of [admin, owner, tech]) {
+      assert.ok(response.text.includes(user.email));
+      assert.ok(response.text.includes(
+        `data-user-id="${user.id}"`
+      ));
+    }
+
+    assert.match(response.text, /value="USER"/);
+    assert.match(response.text, /value="TECH"/);
+    assert.match(response.text, /value="ADMIN"/);
+    assert.doesNotMatch(response.text, /hash-fictif/);
+    assert.doesNotMatch(response.text, /passwordHash/);
+  });
+});
+
+test("Administration web : ADMIN ne peut modifier son propre rôle", async () => {
+  await withFixture(async ({ admin, owner }) => {
+    const response = await getAdminUsersPage(admin);
+
+    const adminRow = response.text.match(
+      new RegExp(
+        `<tr data-user-id="${admin.id}">([\\s\\S]*?)<\\/tr>`
+      )
+    );
+
+    const ownerRow = response.text.match(
+      new RegExp(
+        `<tr data-user-id="${owner.id}">([\\s\\S]*?)<\\/tr>`
+      )
+    );
+
+    assert.ok(adminRow);
+    assert.ok(ownerRow);
+
+    assert.doesNotMatch(adminRow[1], /class="role-form"/);
+    assert.match(adminRow[1], /Compte actuel/);
+
+    assert.match(ownerRow[1], /class="role-form"/);
+    assert.ok(ownerRow[1].includes(
+      `action="/api/admin/users/${owner.id}/role"`
+    ));
+  });
+});
+
+test("Administration web : comptes inactifs masqués et HTML échappé", async () => {
+  await withFixture(async ({
+    admin,
+    owner,
+    other,
+    empty,
+  }) => {
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: {
+        email: '<img src=x onerror=alert(1)>@example.test',
+      },
+    });
+
+    await prisma.user.update({
+      where: { id: other.id },
+      data: { disabledAt: new Date() },
+    });
+
+    await prisma.user.update({
+      where: { id: empty.id },
+      data: { anonymizedAt: new Date() },
+    });
+
+    const response = await getAdminUsersPage(admin);
+
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(response.text, /<img src=x/);
+    assert.match(response.text, /&lt;img/);
+
+    for (const id of [other.id, empty.id]) {
+      assert.ok(!response.text.includes(
+        `data-user-id="${id}"`
+      ));
+    }
+  });
+});
+
+test("Administration web : formulaire AJAX confirme ou refuse la modification", async () => {
+  await withFixture(async ({ admin, owner }) => {
+    const response = await getAdminUsersPage(admin);
+
+    assert.equal(response.status, 200);
+
+    const script = response.text.match(
+      /<script>([\s\S]*?)<\/script>/
+    );
+
+    assert.ok(script);
+
+    const handlers = new Map();
+    const requests = [];
+
+    const select = { value: "TECH" };
+    const button = { disabled: false };
+    const label = { textContent: "USER" };
+
+    const feedback = {
+      hidden: true,
+      textContent: "",
+    };
+
+    const form = {
+      action: `/api/admin/users/${owner.id}/role`,
+      dataset: { currentRole: "USER" },
+      closest(selector) {
+        assert.equal(selector, "tr");
+        return {
+          querySelector(innerSelector) {
+            assert.equal(innerSelector, ".role-label");
+            return label;
+          },
+        };
+      },
+
+      elements: {
+        namedItem(name) {
+          assert.equal(name, "role");
+          return select;
+        },
+      },
+
+      querySelector(selector) {
+        return {
+          'button[type="submit"]': button,
+          ".role-feedback": feedback,
+          ".role-label": label,
+        }[selector] ?? null;
+      },
+
+      addEventListener(event, callback) {
+        handlers.set(event, callback);
+      },
+    };
+
+    let successful = true;
+
+    const browser = {
+      async fetch(url, options) {
+        requests.push({ url, options });
+
+        return {
+          ok: successful,
+
+          async json() {
+            return successful
+              ? { id: owner.id, role: "TECH" }
+              : { error: "Modification refusée" };
+          },
+        };
+      },
+    };
+
+    runInNewContext(script[1], {
+      document: {
+        querySelectorAll(selector) {
+          assert.equal(selector, ".role-form");
+          return [form];
+        },
+      },
+      window: browser,
+    });
+
+    const submit = handlers.get("submit");
+
+    assert.equal(typeof submit, "function");
+
+    await submit({
+      preventDefault() {},
+    });
+
+    assert.equal(requests[0].url, form.action);
+    assert.equal(requests[0].options.method, "PATCH");
+    assert.equal(
+      requests[0].options.credentials,
+      "same-origin"
+    );
+    assert.equal(
+      JSON.parse(requests[0].options.body).role,
+      "TECH"
+    );
+
+    assert.equal(label.textContent, "TECH");
+    assert.equal(form.dataset.currentRole, "TECH");
+    assert.equal(button.disabled, false);
+    assert.equal(feedback.hidden, false);
+
+    successful = false;
+    select.value = "ADMIN";
+
+    await submit({
+      preventDefault() {},
+    });
+
+    assert.equal(select.value, "TECH");
+    assert.equal(label.textContent, "TECH");
+    assert.equal(feedback.textContent, "Modification refusée");
+    assert.equal(button.disabled, false);
+  });
+});

@@ -9,7 +9,7 @@ import {
 } from "../services/tickets.service.js";
 import { listTicketComments } from "../services/comments.service.js";
 import { listTicketHistory } from "../services/history.service.js";
-import { listActiveTechnicians } from "../services/users.service.js";
+import { listActiveTechnicians, listUsersForAdmin } from "../services/users.service.js";
 import { HttpError } from "../HttpError.js";
 
 export const router = Router();
@@ -18,6 +18,15 @@ const dashboardQuerySchema = z.strictObject({
   status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"])
     .or(z.literal(""))
     .optional(),
+});
+
+router.get("/admin/users", requireAuth, async (req, res) => {
+  const accounts = await listUsersForAdmin(req.user);
+
+  res.render("admin-users", {
+    user: req.user,
+    accounts,
+  });
 });
 
 router.get("/tickets", requireAuth, async (req, res) => {

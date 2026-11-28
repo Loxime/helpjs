@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Helpjs — Administration</title>
+
+  <link rel="stylesheet" href="/assets/css/common.css">
+  <link rel="stylesheet" href="/assets/css/tickets.css">
+</head>
+
+<body>
+  <header>
+    <div class="brand">Helpjs</div>
+    <a href="/tickets">Retour aux tickets</a>
+  </header>
+
+  <main>
+    <h1>Gestion des utilisateurs</h1>
+
+    <p class="subtitle">
+      <%= accounts.length %> compte(s) actif(s) —
+      <%= user.email %>
+    </p>
+
+    <section class="panel" aria-label="Administration des comptes">
+      <div class="table-wrapper">
+        <table>
+          <caption class="sr-only">
+            Comptes actifs et gestion des rôles
+          </caption>
+
+          <thead>
+            <tr>
+              <th scope="col">Utilisateur</th>
+              <th scope="col">Rôle actuel</th>
+              <th scope="col">Modification</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% for (const account of accounts) { %>
+              <tr data-user-id="<%= account.id %>">
+                <td>
+                  <div class="ticket-title">
+                    <%= account.email %>
+                  </div>
+                  <div class="description">
+                    Compte #<%= account.id %>
+                  </div>
+                </td>
+
+                <td>
+                  <span class="badge role-label">
+                    <%= account.role %>
+                  </span>
+                </td>
+
+                <td>
+                  <% if (account.id === user.id) { %>
+                    <span class="badge">Compte actuel</span>
+                  <% } else { %>
+                    <form
+                      class="role-form"
+                      action="/api/admin/users/<%= account.id %>/role"
+                      method="post"
+                      data-current-role="<%= account.role %>"
+                    >
+                      <label for="role-<%= account.id %>">
+                        Nouveau rôle
+                      </label>
+
+                      <select
+                        id="role-<%= account.id %>"
+                        name="role"
+                        aria-label="Rôle de <%= account.email %>"
+                        required
+                      >
+                        <% for (const role of ["USER", "TECH", "ADMIN"]) { %>
+                          <option
+                            value="<%= role %>"
+                            <%= account.role === role ? "selected" : "" %>
+                          >
+                            <%= role %>
+                          </option>
+                        <% } %>
+                      </select>
+
+                      <button
+                        class="create-ticket-link"
+                        type="submit"
+                      >
+                        Enregistrer
+                      </button>
+
+                      <p
+                        class="role-feedback"
+                        role="status"
+                        aria-live="polite"
+                        hidden
+                      ></p>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll(".role-form").forEach((form) => {
+      const select = form.elements.namedItem("role");
+      const button = form.querySelector('button[type="submit"]');
+      const feedback = form.querySelector(".role-feedback");
+      const label = form.querySelector(".role-label")
+        || form.closest("tr").querySelector(".role-label");
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        button.disabled = true;
+        feedback.hidden = true;
+
+        try {
+          const response = await window.fetch(form.action, {
+            method: "PATCH",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ role: select.value }),
+          });
+
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+
+            throw new Error(
+              typeof result.error === "string"
+                ? result.error
+                : "Impossible de modifier ce compte."
+            );
+          }
+
+          const updated = await response.json();
+
+          if (!["USER", "TECH", "ADMIN"].includes(updated.role)) {
+            throw new Error("Réponse du serveur invalide");
+          }
+
+          form.dataset.currentRole = updated.role;
+          select.value = updated.role;
+          label.textContent = updated.role;
+
+          feedback.textContent = "Rôle mis à jour.";
+          feedback.hidden = false;
+        } catch (error) {
+          select.value = form.dataset.currentRole;
+
+          feedback.textContent =
+            error instanceof Error
+              ? error.message
+              : "Impossible de modifier ce compte.";
+
+          feedback.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>
