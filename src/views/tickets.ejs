@@ -89,7 +89,7 @@
                 <tr>
                   <td>
                     <div class="ticket-title">
-                      <a href="/tickets/<%= ticket.id %>">
+                      <a href="/tickets/<%= ticket.id %><%= selectedStatus ? `?status=${selectedStatus}` : "" %>">
                         #<%= ticket.id %> — <%= ticket.title %>
                       </a>
                     </div>

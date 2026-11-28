@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
@@ -1000,5 +1001,101 @@ test("Le tableau de bord refuse les filtres invalides", async () => {
       const response = await getDashboard(owner).query(query);
       assert.equal(response.status, 400);
     }
+  });
+});
+
+test("Les liens des tickets conservent le filtre actif", async () => {
+  await withFixture(async ({
+    owner,
+    ownAssigned,
+    ownUnassigned,
+  }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const filtered = await getDashboard(owner)
+      .query({ status: "RESOLU" });
+
+    assert.equal(filtered.status, 200);
+
+    assert.ok(filtered.text.includes(
+      `href="/tickets/${ownAssigned.id}?status=RESOLU"`
+    ));
+
+    assert.ok(!filtered.text.includes(ownUnassigned.title));
+
+    const unfiltered = await getDashboard(owner);
+
+    assert.equal(unfiltered.status, 200);
+    assert.ok(unfiltered.text.includes(
+      `href="/tickets/${ownAssigned.id}"`
+    ));
+  });
+});
+
+test("Le lien de retour conserve le filtre et la pagination", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await getTicketDetailAs(
+      owner,
+      ownAssigned.id,
+      { status: "RESOLU" }
+    );
+
+    assert.equal(response.status, 200);
+
+    const script = response.text.match(
+      /<script>([\s\S]*?)<\/script>/
+    )?.[1];
+
+    assert.ok(script);
+
+    function executeNavigation(search) {
+      const backLink = { href: "/tickets" };
+      const nextPageLink = {
+        href: `http://localhost/tickets/${ownAssigned.id}?cursor=25`,
+      };
+
+      const elements = {
+        "#back-to-tickets": backLink,
+        ".next-page": nextPageLink,
+      };
+
+      runInNewContext(script, {
+        document: {
+          querySelector(selector) {
+            return elements[selector] ?? null;
+          },
+        },
+        window: {
+          location: { search },
+        },
+        URL,
+        URLSearchParams,
+      });
+
+      return { backLink, nextPageLink };
+    }
+
+    const filtered = executeNavigation("?status=RESOLU");
+
+    assert.equal(
+      filtered.backLink.href,
+      "/tickets?status=RESOLU"
+    );
+
+    assert.equal(
+      filtered.nextPageLink.href,
+      `/tickets/${ownAssigned.id}?cursor=25&status=RESOLU`
+    );
+
+    const invalid = executeNavigation("?status=INVALIDE");
+
+    assert.equal(invalid.backLink.href, "/tickets");
+    assert.equal(
+      invalid.nextPageLink.href,
+      `http://localhost/tickets/${ownAssigned.id}?cursor=25`
+    );
   });
 });

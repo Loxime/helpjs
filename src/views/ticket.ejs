@@ -11,7 +11,7 @@
 
 <body>
   <header>
-    <a href="/tickets">← Retour aux tickets</a>
+    <a id="back-to-tickets" href="/tickets">← Retour aux tickets</a>
   </header>
 
   <main>
@@ -246,6 +246,34 @@
   </main>
 
   <script>
+    const returnStatus = new URLSearchParams(
+      window.location.search
+    ).get("status");
+
+    const validReturnStatuses = [
+      "OUVERT",
+      "EN_COURS",
+      "RESOLU",
+      "FERME",
+    ];
+
+    if (validReturnStatuses.includes(returnStatus)) {
+      const backLink = document.querySelector("#back-to-tickets");
+
+      backLink.href = `/tickets?status=${returnStatus}`;
+
+      const nextPageLink = document.querySelector(".next-page");
+
+      if (nextPageLink) {
+        const nextPageUrl = new URL(nextPageLink.href);
+
+        nextPageUrl.searchParams.set("status", returnStatus);
+
+        nextPageLink.href =
+          nextPageUrl.pathname + nextPageUrl.search;
+      }
+    }
+
     const commentForm = document.querySelector("#comment-form");
 
     if (commentForm) {
