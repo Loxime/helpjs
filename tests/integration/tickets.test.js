@@ -1579,3 +1579,130 @@ test("Un auteur devenu TECH peut rouvrir son propre ticket", async () => {
     assert.equal(response.body.technicianId, tech.id);
   });
 });
+
+async function configureTicketSorting(ticket, priority, createdAt) {
+  await prisma.ticket.update({
+    where: { id: ticket.id },
+    data: {
+      priority,
+      createdAt: new Date(createdAt),
+    },
+  });
+}
+
+test("TECH affiche les tickets non assignés avant les tickets assignés", async () => {
+  await withFixture(async ({
+    tech,
+    ownAssigned,
+    ownUnassigned,
+    otherAssigned,
+    otherUnassigned,
+  }) => {
+    await configureTicketSorting(
+      ownAssigned, "HAUTE", "2026-11-28T10:00:00Z"
+    );
+    await configureTicketSorting(
+      ownUnassigned, "NORMALE", "2026-11-26T10:00:00Z"
+    );
+    await configureTicketSorting(
+      otherAssigned, "BASSE", "2026-11-29T10:00:00Z"
+    );
+    await configureTicketSorting(
+      otherUnassigned, "HAUTE", "2026-11-20T10:00:00Z"
+    );
+
+    const response = await getTickets(tech);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      response.body.map((ticket) => ticket.id),
+      [
+        otherUnassigned.id,
+        ownUnassigned.id,
+        ownAssigned.id,
+        otherAssigned.id,
+      ]
+    );
+  });
+});
+
+test("TECH départage les priorités égales par date décroissante", async () => {
+  await withFixture(async ({
+    tech,
+    ownAssigned,
+    ownUnassigned,
+    otherAssigned,
+    otherUnassigned,
+  }) => {
+    await configureTicketSorting(
+      ownUnassigned, "HAUTE", "2026-11-20T10:00:00Z"
+    );
+    await configureTicketSorting(
+      otherUnassigned, "HAUTE", "2026-11-23T10:00:00Z"
+    );
+    await configureTicketSorting(
+      ownAssigned, "NORMALE", "2026-11-24T10:00:00Z"
+    );
+    await configureTicketSorting(
+      otherAssigned, "NORMALE", "2026-11-21T10:00:00Z"
+    );
+
+    const response = await getTickets(tech);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      response.body.map((ticket) => ticket.id),
+      [
+        otherUnassigned.id,
+        ownUnassigned.id,
+        ownAssigned.id,
+        otherAssigned.id,
+      ]
+    );
+  });
+});
+
+test("USER et ADMIN conservent le tri par date décroissante", async () => {
+  await withFixture(async ({
+    owner,
+    admin,
+    ownAssigned,
+    ownUnassigned,
+    otherAssigned,
+    otherUnassigned,
+  }) => {
+    await configureTicketSorting(
+      ownAssigned, "BASSE", "2026-11-20T10:00:00Z"
+    );
+    await configureTicketSorting(
+      ownUnassigned, "HAUTE", "2026-11-22T10:00:00Z"
+    );
+    await configureTicketSorting(
+      otherAssigned, "BASSE", "2026-11-23T10:00:00Z"
+    );
+    await configureTicketSorting(
+      otherUnassigned, "HAUTE", "2026-11-19T10:00:00Z"
+    );
+
+    const userResponse = await getTickets(owner);
+    const adminResponse = await getTickets(admin);
+
+    assert.equal(userResponse.status, 200);
+    assert.equal(adminResponse.status, 200);
+
+    assert.deepEqual(
+      userResponse.body.map((ticket) => ticket.id),
+      [ownUnassigned.id, ownAssigned.id]
+    );
+
+    assert.deepEqual(
+      adminResponse.body.map((ticket) => ticket.id),
+      [
+        otherAssigned.id,
+        ownUnassigned.id,
+        ownAssigned.id,
+        otherUnassigned.id,
+      ]
+    );
+  });
+});

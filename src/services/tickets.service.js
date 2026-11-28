@@ -29,14 +29,46 @@ function visibleTicketsFilter(user) {
   }
 }
 
+const priorityRank = {
+  HAUTE: 0,
+  NORMALE: 1,
+  BASSE: 2,
+};
+
 export async function listVisibleTickets(user) {
-  return prisma.ticket.findMany({
+  const tickets = await prisma.ticket.findMany({
     where: visibleTicketsFilter(user),
     select: ticketSelect,
     orderBy: [
       { createdAt: "desc" },
       { id: "desc" },
     ],
+  });
+
+  if (user.role !== "TECH") {
+    return tickets;
+  }
+
+  return tickets.sort((left, right) => {
+    const assignmentDifference =
+      Number(right.technicianId === null) -
+      Number(left.technicianId === null);
+
+    if (assignmentDifference !== 0) {
+      return assignmentDifference;
+    }
+
+    const priorityDifference =
+      priorityRank[left.priority] - priorityRank[right.priority];
+
+    if (priorityDifference !== 0) {
+      return priorityDifference;
+    }
+
+    const dateDifference =
+      right.createdAt.getTime() - left.createdAt.getTime();
+
+    return dateDifference || right.id - left.id;
   });
 }
 
