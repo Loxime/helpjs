@@ -5,6 +5,7 @@ import { HttpError } from "../HttpError.js";
 import { requireAuth } from "../middlewares/auth.js";
 import {
   changeUserRole,
+  deleteUserForAdmin,
   listUsersForAdmin,
 } from "../services/users.service.js";
 
@@ -66,4 +67,20 @@ router.patch("/users/:id/role", async (req, res) => {
   }
 
   res.json(updated);
+});
+
+
+router.delete("/users/:id", async (req, res) => {
+  const id = parseUserId(req.params.id);
+
+  await deleteUserForAdmin(req.user, id);
+
+  const io = req.app.get("realtime");
+
+  if (io) {
+    // La suppression métier est effective avant la révocation.
+    io.in(`user:${id}`).disconnectSockets(true);
+  }
+
+  res.status(204).end();
 });
