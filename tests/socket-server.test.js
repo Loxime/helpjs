@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { io as createClient } from "socket.io-client";
+import request from "supertest";
 
 import { app } from "../src/app.js";
 import { prisma } from "../src/db.js";
@@ -24,6 +25,7 @@ let baseUrl;
 before(async () => {
   httpServer = createServer(app);
   io = createRealtimeServer(httpServer);
+  app.set("realtime", io);
 
   await new Promise((resolve, reject) => {
     httpServer.once("error", reject);
@@ -38,6 +40,7 @@ before(async () => {
 });
 
 after(async () => {
+  app.set("realtime", undefined);
   if (io) {
     await new Promise((resolve) => io.close(resolve));
   }
@@ -445,5 +448,194 @@ test("Socket : refuse les identifiants invalides et les tickets inexistants", as
     } finally {
       client.disconnect();
     }
+  });
+});
+
+function createTicketViaApi(user) {
+  return request(app)
+    .post("/api/tickets")
+    .set("Origin", allowedOrigin)
+    .set("Cookie", `token=${signToken(user)}`)
+    .send({
+      title: "Incident temps réel",
+      description: "Incident créé pour tester les notifications.",
+      priority: "HAUTE",
+    });
+}
+
+function waitForNewTicket(client) {
+  return new Promise((resolve, reject) => {
+    const onTicket = (ticket) => {
+      clearTimeout(timer);
+      resolve(ticket);
+    };
+
+    const timer = setTimeout(() => {
+      client.off("ticket:created", onTicket);
+      reject(new Error("Notification non reçue"));
+    }, 1500);
+
+    client.once("ticket:created", onTicket);
+  });
+}
+
+test("Socket : TECH et ADMIN reçoivent les nouveaux tickets", async () => {
+  await withUser(async (owner) => {
+    await withUser(async (tech) => {
+      await withUser(async (admin) => {
+        await prisma.user.update({
+          where: { id: tech.id },
+          data: { role: "TECH" },
+        });
+
+        await prisma.user.update({
+          where: { id: admin.id },
+          data: { role: "ADMIN" },
+        });
+
+        const technicianClient = clientFor(
+          signToken({ ...tech, role: "TECH" })
+        );
+
+        const administratorClient = clientFor(
+          signToken({ ...admin, role: "ADMIN" })
+        );
+
+        let createdTicketId;
+
+        try {
+          await Promise.all([
+            connect(technicianClient),
+            connect(administratorClient),
+          ]);
+
+          const technicianEvent = waitForNewTicket(technicianClient);
+          const administratorEvent = waitForNewTicket(administratorClient);
+
+          const response = await createTicketViaApi(owner);
+          createdTicketId = response.body.id;
+
+          assert.equal(response.status, 201);
+
+          const [first, second] = await Promise.all([
+            technicianEvent,
+            administratorEvent,
+          ]);
+
+          for (const event of [first, second]) {
+            assert.equal(event.id, response.body.id);
+            assert.equal(event.title, response.body.title);
+            assert.equal(event.priority, "HAUTE");
+            assert.equal(event.status, "OUVERT");
+            assert.equal(event.createdAt, response.body.createdAt);
+            assert.equal("passwordHash" in event, false);
+            assert.equal("description" in event, false);
+          }
+        } finally {
+          technicianClient.disconnect();
+          administratorClient.disconnect();
+
+          if (createdTicketId) {
+            await prisma.ticket.delete({
+              where: { id: createdTicketId },
+            });
+          }
+        }
+      });
+    });
+  });
+});
+
+test("Socket : USER ne reçoit pas les notifications réservées au staff", async () => {
+  await withUser(async (owner) => {
+    await withUser(async (other) => {
+      const client = clientFor(signToken({
+        ...other,
+        role: "ADMIN",
+      }));
+
+      const received = [];
+      let createdTicketId;
+
+      try {
+        await connect(client);
+
+        client.on("ticket:created", (ticket) => {
+          received.push(ticket);
+        });
+
+        const response = await createTicketViaApi(owner);
+        createdTicketId = response.body.id;
+
+        assert.equal(response.status, 201);
+
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        assert.deepEqual(received, []);
+      } finally {
+        client.disconnect();
+
+        if (createdTicketId) {
+          await prisma.ticket.delete({
+            where: { id: createdTicketId },
+          });
+        }
+      }
+    });
+  });
+});
+
+test("Socket : un TECH rétrogradé ne reçoit plus les nouveaux tickets", async () => {
+  await withUser(async (owner) => {
+    await withUser(async (tech) => {
+      await prisma.user.update({
+        where: { id: tech.id },
+        data: { role: "TECH" },
+      });
+
+      const client = clientFor(signToken({
+        ...tech,
+        role: "TECH",
+      }));
+
+      const received = [];
+      let createdTicketId;
+
+      try {
+        await connect(client);
+
+        const socketId = client.id;
+
+        assert.ok(
+          io.sockets.sockets.get(socketId).rooms.has("staff")
+        );
+
+        client.on("ticket:created", (ticket) => {
+          received.push(ticket);
+        });
+
+        await prisma.user.update({
+          where: { id: tech.id },
+          data: { role: "USER" },
+        });
+
+        const response = await createTicketViaApi(owner);
+        createdTicketId = response.body.id;
+
+        assert.equal(response.status, 201);
+        assert.equal(io.sockets.sockets.has(socketId), false);
+
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.deepEqual(received, []);
+      } finally {
+        client.disconnect();
+
+        if (createdTicketId) {
+          await prisma.ticket.delete({
+            where: { id: createdTicketId },
+          });
+        }
+      }
+    });
   });
 });

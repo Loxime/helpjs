@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { HttpError } from "../HttpError.js";
+import { findActiveUserById } from "../services/users.service.js";
 import { requireAuth } from "../middlewares/auth.js";
 import { listTicketHistory } from "../services/history.service.js";
 import { createTicketComment, listTicketComments } from "../services/comments.service.js";
@@ -21,6 +22,41 @@ const createTicketSchema = z.object({
   priority: z.enum(["BASSE", "NORMALE", "HAUTE"]).optional(),
 });
 
+
+async function notifyStaffOfNewTicket(io, ticket) {
+  if (!io) {
+    return;
+  }
+
+  const sockets = await io.in("staff").fetchSockets();
+
+  const payload = {
+    id: ticket.id,
+    title: ticket.title,
+    priority: ticket.priority,
+    status: ticket.status,
+    createdAt: ticket.createdAt,
+  };
+
+  await Promise.all(sockets.map(async (socket) => {
+    const socketUser = socket.data.user;
+
+    const currentUser = socketUser
+      ? await findActiveUserById(socketUser.id)
+      : null;
+
+    if (
+      !currentUser
+      || currentUser.role !== socketUser.role
+      || !["TECH", "ADMIN"].includes(currentUser.role)
+    ) {
+      socket.disconnect(true);
+      return;
+    }
+
+    socket.emit("ticket:created", payload);
+  }));
+}
 
 function parseTicketId(rawId) {
   if (typeof rawId !== "string" || !/^[1-9]\d*$/.test(rawId)) {
@@ -69,6 +105,12 @@ router.post("/", async (req, res) => {
   }
 
   const ticket = await createTicket(req.user, parsed.data);
+
+  try {
+    await notifyStaffOfNewTicket(req.app.get("realtime"), ticket);
+  } catch {
+    console.error("Notification temps réel indisponible");
+  }
 
   res.status(201).json(ticket);
 });

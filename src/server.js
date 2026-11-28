@@ -14,7 +14,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 }
 
 const httpServer = createServer(app);
-createRealtimeServer(httpServer);
+app.set("realtime", createRealtimeServer(httpServer));
 
 httpServer.listen(port, "0.0.0.0", () => {
   console.log(`Serveur démarré : http://localhost:${port}`);
