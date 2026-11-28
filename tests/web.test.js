@@ -1099,3 +1099,135 @@ test("Le lien de retour conserve le filtre et la pagination", async () => {
     );
   });
 });
+
+test("Le temps réel du tableau de bord est réservé aux TECH et ADMIN", async () => {
+  await withFixture(async ({ owner, tech, admin }) => {
+    for (const user of [tech, admin]) {
+      const response = await getDashboard(user);
+
+      assert.equal(response.status, 200);
+      assert.match(
+        response.text,
+        /src="\/socket\.io\/socket\.io\.js"/
+      );
+      assert.match(
+        response.text,
+        /src="\/assets\/js\/tickets-realtime\.js"/
+      );
+    }
+
+    const userResponse = await getDashboard(owner);
+
+    assert.equal(userResponse.status, 200);
+    assert.doesNotMatch(
+      userResponse.text,
+      /src="\/assets\/js\/tickets-realtime\.js"/
+    );
+  });
+});
+
+test("Un nouveau ticket actualise le tableau sans recharger la page", async () => {
+  const asset = await request(app)
+    .get("/assets/js/tickets-realtime.js");
+
+  assert.equal(asset.status, 200);
+  assert.doesNotMatch(
+    asset.text,
+    /innerHTML|insertAdjacentHTML/
+  );
+
+  const listeners = new Map();
+  let renderedPanel = null;
+  let requestedUrl = null;
+
+  const currentPanel = {
+    replaceWith(node) {
+      renderedPanel = node;
+    },
+  };
+
+  const currentSubtitle = {
+    textContent: "0 ticket(s) accessibles",
+  };
+
+  const updatedPanel = { kind: "updated-table" };
+  const updatedSubtitle = {
+    textContent: "1 ticket(s) accessibles",
+  };
+
+  const browser = {
+    location: {
+      pathname: "/tickets",
+      search: "?status=OUVERT",
+    },
+
+    io() {
+      return {
+        on(event, handler) {
+          listeners.set(event, handler);
+        },
+      };
+    },
+
+    async fetch(url, options) {
+      requestedUrl = url;
+
+      assert.equal(options.credentials, "same-origin");
+
+      return {
+        ok: true,
+        redirected: false,
+        async text() {
+          return "<html>Updated dashboard</html>";
+        },
+      };
+    },
+
+    DOMParser: class {
+      parseFromString() {
+        return {
+          querySelector(selector) {
+            if (selector === ".subtitle") {
+              return updatedSubtitle;
+            }
+
+            return updatedPanel;
+          },
+        };
+      }
+    },
+  };
+
+  const document = {
+    querySelector(selector) {
+      if (selector === ".subtitle") {
+        return currentSubtitle;
+      }
+
+      return currentPanel;
+    },
+
+    importNode(node) {
+      return node;
+    },
+  };
+
+  runInNewContext(asset.text, {
+    window: browser,
+    document,
+  });
+
+  assert.equal(typeof listeners.get("ticket:created"), "function");
+
+  await listeners.get("ticket:created")({
+    id: 123,
+    title: "Nouveau ticket",
+  });
+
+  assert.equal(requestedUrl, "/tickets?status=OUVERT");
+  assert.equal(renderedPanel, updatedPanel);
+  assert.equal(
+    currentSubtitle.textContent,
+    "1 ticket(s) accessibles"
+  );
+});

@@ -159,5 +159,9 @@
     }
   });
 </script>
+<% if (user.role === "TECH" || user.role === "ADMIN") { %>
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="/assets/js/tickets-realtime.js" defer></script>
+<% } %>
 </body>
 </html>
