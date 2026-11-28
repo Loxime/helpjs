@@ -1624,3 +1624,212 @@ test("Administration web : formulaire AJAX confirme ou refuse la modification", 
     assert.equal(button.disabled, false);
   });
 });
+
+test("Le tableau de bord réserve l'administration aux ADMIN", async () => {
+  await withFixture(async ({ admin, tech, owner }) => {
+    const adminPage = await getDashboard(admin);
+
+    assert.equal(adminPage.status, 200);
+    assert.match(
+      adminPage.text,
+      /href="\/admin\/users"/
+    );
+
+    for (const user of [tech, owner]) {
+      const response = await getDashboard(user);
+
+      assert.equal(response.status, 200);
+      assert.doesNotMatch(
+        response.text,
+        /href="\/admin\/users"/
+      );
+    }
+  });
+});
+
+test("La suppression est proposée pour les autres comptes uniquement", async () => {
+  await withFixture(async ({ admin, owner }) => {
+    const response = await getAdminUsersPage(admin);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="account-count"/);
+    assert.match(response.text, /id="admin-feedback"/);
+
+    const adminRow = response.text.match(
+      new RegExp(
+        `<tr data-user-id="${admin.id}">([\\s\\S]*?)<\\/tr>`
+      )
+    );
+
+    const ownerRow = response.text.match(
+      new RegExp(
+        `<tr data-user-id="${owner.id}">([\\s\\S]*?)<\\/tr>`
+      )
+    );
+
+    assert.ok(adminRow);
+    assert.ok(ownerRow);
+
+    assert.doesNotMatch(
+      adminRow[1],
+      /class="delete-user-form"/
+    );
+
+    assert.match(
+      ownerRow[1],
+      /class="delete-user-form"/
+    );
+
+    assert.ok(
+      ownerRow[1].includes(
+        `action="/api/admin/users/${owner.id}"`
+      )
+    );
+
+    assert.match(ownerRow[1], /Supprimer le compte/);
+  });
+});
+
+test("La suppression AJAX gère annulation, erreur et succès", async () => {
+  await withFixture(async ({ admin, owner }) => {
+    const response = await getAdminUsersPage(admin);
+
+    assert.equal(response.status, 200);
+
+    const scripts = [...response.text.matchAll(
+      /<script>([\s\S]*?)<\/script>/g
+    )];
+
+    const script = scripts.find((match) =>
+      match[1].includes('querySelectorAll(".delete-user-form")')
+    );
+
+    assert.ok(script);
+
+    const handlers = new Map();
+    const requests = [];
+
+    const button = { disabled: false };
+    const feedback = { hidden: true, textContent: "" };
+    const globalFeedback = {
+      hidden: true,
+      textContent: "",
+    };
+    const count = { textContent: "5" };
+
+    const row = {
+      removed: false,
+      remove() {
+        this.removed = true;
+      },
+    };
+
+    const form = {
+      action: `/api/admin/users/${owner.id}`,
+      dataset: { email: owner.email },
+
+      querySelector(selector) {
+        return {
+          'button[type="submit"]': button,
+          ".delete-feedback": feedback,
+        }[selector] ?? null;
+      },
+
+      closest(selector) {
+        assert.equal(selector, "tr");
+        return row;
+      },
+
+      addEventListener(event, callback) {
+        handlers.set(event, callback);
+      },
+    };
+
+    let confirmed = false;
+    let status = 409;
+
+    const browser = {
+      confirm(message) {
+        assert.match(message, /irréversible/);
+        assert.ok(message.includes(owner.email));
+        return confirmed;
+      },
+
+      async fetch(url, options) {
+        requests.push({ url, options });
+
+        return {
+          ok: status === 204,
+          status,
+
+          async json() {
+            return {
+              error: "Désaffectez les tickets avant de supprimer ce compte",
+            };
+          },
+        };
+      },
+    };
+
+    runInNewContext(script[1], {
+      window: browser,
+
+      document: {
+        querySelectorAll(selector) {
+          assert.equal(selector, ".delete-user-form");
+          return [form];
+        },
+
+        querySelector(selector) {
+          return {
+            "#admin-feedback": globalFeedback,
+            "#account-count": count,
+          }[selector] ?? null;
+        },
+      },
+    });
+
+    const submit = handlers.get("submit");
+
+    assert.equal(typeof submit, "function");
+
+    // Annulation par l'administrateur.
+    await submit({ preventDefault() {} });
+
+    assert.equal(requests.length, 0);
+    assert.equal(row.removed, false);
+
+    // Refus métier.
+    confirmed = true;
+
+    await submit({ preventDefault() {} });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, form.action);
+    assert.equal(requests[0].options.method, "DELETE");
+    assert.equal(
+      requests[0].options.credentials,
+      "same-origin"
+    );
+
+    assert.equal(row.removed, false);
+    assert.equal(button.disabled, false);
+    assert.equal(feedback.hidden, false);
+    assert.match(feedback.textContent, /Désaffectez/);
+
+    // Suppression réussie.
+    status = 204;
+
+    await submit({ preventDefault() {} });
+
+    assert.equal(requests.length, 2);
+    assert.equal(row.removed, true);
+    assert.equal(count.textContent, "4");
+    assert.equal(button.disabled, false);
+    assert.equal(globalFeedback.hidden, false);
+    assert.equal(
+      globalFeedback.textContent,
+      "Compte supprimé."
+    );
+  });
+});

@@ -20,9 +20,11 @@
     <h1>Gestion des utilisateurs</h1>
 
     <p class="subtitle">
-      <%= accounts.length %> compte(s) actif(s) —
+      <span id="account-count"><%= accounts.length %></span> compte(s) actif(s) —
       <%= user.email %>
     </p>
+
+    <p id="admin-feedback" role="status" aria-live="polite" hidden></p>
 
     <section class="panel" aria-label="Administration des comptes">
       <div class="table-wrapper">
@@ -101,6 +103,27 @@
                         hidden
                       ></p>
                     </form>
+
+                    <form
+                      class="delete-user-form"
+                      action="/api/admin/users/<%= account.id %>"
+                      method="post"
+                      data-email="<%= account.email %>"
+                    >
+                      <button
+                        class="logout-button"
+                        type="submit"
+                        aria-label="Supprimer le compte de <%= account.email %>"
+                      >
+                        Supprimer le compte
+                      </button>
+
+                      <p
+                        class="delete-feedback"
+                        role="alert"
+                        hidden
+                      ></p>
+                    </form>
                   <% } %>
                 </td>
               </tr>
@@ -164,6 +187,72 @@
             error instanceof Error
               ? error.message
               : "Impossible de modifier ce compte.";
+
+          feedback.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+  </script>
+  <script>
+    document.querySelectorAll(".delete-user-form").forEach((form) => {
+      const button = form.querySelector('button[type="submit"]');
+      const feedback = form.querySelector(".delete-feedback");
+      const row = form.closest("tr");
+      const globalFeedback = document.querySelector("#admin-feedback");
+      const count = document.querySelector("#account-count");
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const confirmed = window.confirm(
+          `Supprimer le compte ${form.dataset.email} ?\\n\\n`
+          + "Cette action est irréversible : l'accès sera révoqué "
+          + "et le compte anonymisé. Les tickets et commentaires "
+          + "seront conservés."
+        );
+
+        if (!confirmed) {
+          return;
+        }
+
+        button.disabled = true;
+        feedback.hidden = true;
+
+        try {
+          const response = await window.fetch(form.action, {
+            method: "DELETE",
+            credentials: "same-origin",
+          });
+
+          if (!response.ok || response.status !== 204) {
+            const result = await response.json().catch(() => ({}));
+
+            throw new Error(
+              typeof result.error === "string"
+                ? result.error
+                : "Impossible de supprimer ce compte."
+            );
+          }
+
+          row.remove();
+
+          if (count) {
+            count.textContent = String(
+              Math.max(0, Number(count.textContent) - 1)
+            );
+          }
+
+          if (globalFeedback) {
+            globalFeedback.textContent = "Compte supprimé.";
+            globalFeedback.hidden = false;
+          }
+        } catch (error) {
+          feedback.textContent =
+            error instanceof Error
+              ? error.message
+              : "Impossible de supprimer ce compte.";
 
           feedback.hidden = false;
         } finally {

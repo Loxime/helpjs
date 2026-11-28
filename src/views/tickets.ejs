@@ -57,6 +57,12 @@
         <button type="submit">Filtrer</button>
       </form>
 
+      <% if (user.role === "ADMIN") { %>
+        <a class="create-ticket-link" href="/admin/users">
+          Gérer les utilisateurs
+        </a>
+      <% } %>
+
       <a class="create-ticket-link" href="/tickets/new">
         + Nouveau ticket
       </a>
