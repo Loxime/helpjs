@@ -64,6 +64,41 @@
       </section>
     <% } %>
 
+    <% if (
+      user.role === "TECH" &&
+      ticket.status === "OUVERT" &&
+      ticket.technicianId === null
+    ) { %>
+      <section class="panel">
+        <h2>Prise en charge</h2>
+        <p class="muted">
+          Ce ticket est disponible et peut être pris en charge.
+        </p>
+
+        <form
+          id="claim-form"
+          action="/api/tickets/<%= ticket.id %>/assignment"
+          method="post"
+        >
+          <input
+            type="hidden"
+            name="technicianId"
+            value="<%= user.id %>"
+          >
+
+          <button type="submit">Prendre en charge</button>
+
+          <p id="claim-error" role="alert" hidden></p>
+        </form>
+
+        <noscript>
+          <p>
+            JavaScript est nécessaire pour prendre ce ticket en charge.
+          </p>
+        </noscript>
+      </section>
+    <% } %>
+
     <% if (canAssign) { %>
       <section class="panel">
         <h2>Affectation du ticket</h2>
@@ -309,10 +344,13 @@
   </script>
 
   <script>
-    const assignmentForm = document.querySelector("#assignment-form");
+    const assignmentForm =
+      document.querySelector("#assignment-form") ??
+      document.querySelector("#claim-form");
 
     if (assignmentForm) {
-      const assignmentError = document.querySelector("#assignment-error");
+      const assignmentError =
+        assignmentForm.querySelector('[role="alert"]');
       const assignmentButton = assignmentForm.querySelector('button[type="submit"]');
 
       assignmentForm.addEventListener("submit", async (event) => {

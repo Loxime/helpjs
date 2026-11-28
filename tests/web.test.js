@@ -874,3 +874,60 @@ test("TECH ne voit pas d'action de statut sur le ticket d'un collègue", async (
     ));
   });
 });
+
+test("TECH peut prendre en charge un ticket ouvert non assigné", async () => {
+  await withFixture(async ({ tech, ownUnassigned }) => {
+    const response = await getTicketDetailAs(tech, ownUnassigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="claim-form"/);
+    assert.match(response.text, /Prendre en charge/);
+
+    assert.ok(response.text.includes(
+      `action="/api/tickets/${ownUnassigned.id}/assignment"`
+    ));
+
+    assert.match(
+      response.text,
+      new RegExp(`name="technicianId"\\s+value="${tech.id}"`)
+    );
+
+    assert.match(
+      response.text,
+      /document\.querySelector\("#claim-form"\)/
+    );
+
+    assert.doesNotMatch(response.text, /id="assignment-form"/);
+  });
+});
+
+test("Le bouton de prise en charge est réservé aux tickets libres et aux TECH", async () => {
+  await withFixture(async ({ owner, tech, admin, ownAssigned, ownUnassigned }) => {
+    for (const [user, ticket] of [
+      [owner, ownUnassigned],
+      [admin, ownUnassigned],
+      [tech, ownAssigned],
+    ]) {
+      const response = await getTicketDetailAs(user, ticket.id);
+
+      assert.equal(response.status, 200);
+      assert.doesNotMatch(response.text, /id="claim-form"/);
+    }
+  });
+});
+
+test("TECH ne peut prendre en charge un ticket qui n'est plus ouvert", async () => {
+  await withFixture(async ({ tech, ownUnassigned }) => {
+    for (const status of ["EN_COURS", "RESOLU", "FERME"]) {
+      await prisma.ticket.update({
+        where: { id: ownUnassigned.id },
+        data: { status },
+      });
+
+      const response = await getTicketDetailAs(tech, ownUnassigned.id);
+
+      assert.equal(response.status, 200);
+      assert.doesNotMatch(response.text, /id="claim-form"/);
+    }
+  });
+});

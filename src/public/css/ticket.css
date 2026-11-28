@@ -186,3 +186,24 @@
       color: var(--helpjs-error);
       margin: 0;
     }
+
+/* Prise en charge d'un ticket */
+
+#claim-form button {
+  padding: .75rem 1rem;
+}
+
+#claim-form button:focus-visible {
+  outline: 3px solid var(--helpjs-focus);
+  outline-offset: 2px;
+}
+
+#claim-form button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+#claim-error {
+  margin-top: .75rem;
+  color: var(--helpjs-error);
+}
