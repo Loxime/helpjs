@@ -11,17 +11,18 @@ const cases = [
   ["EN_COURS", "USER", 3, []],
   ["EN_COURS", "TECH", 3, ["RESOLU"]],
   ["EN_COURS", "ADMIN", 3, ["RESOLU"]],
-  ["RESOLU", "USER", 3, ["EN_COURS", "FERME"]],
-  ["RESOLU", "TECH", 3, ["EN_COURS"]],
+  ["RESOLU", "USER", 3, ["OUVERT", "FERME"], 3],
+  ["RESOLU", "TECH", 3, [], 4],
+  ["RESOLU", "TECH", 3, ["OUVERT"], 3],
   ["RESOLU", "ADMIN", null, ["FERME"]],
   ["FERME", "ADMIN", 3, []],
 ];
 
-for (const [status, role, technicianId, expected] of cases) {
-  test(`Transitions ${status} / ${role} / technicien ${technicianId}`, () => {
+for (const [status, role, technicianId, expected, authorId = 4] of cases) {
+  test(`Transitions ${status} / ${role} / technicien ${technicianId} / auteur ${authorId}`, () => {
     const actual = ticketsService.getAllowedNextStatuses(
       { id: 3, role },
-      { status, technicianId }
+      { status, technicianId, authorId }
     );
 
     assert.deepEqual(actual, expected);

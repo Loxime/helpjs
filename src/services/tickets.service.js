@@ -184,7 +184,7 @@ const statusTransitions = {
     RESOLU: ["TECH", "ADMIN"],
   },
   RESOLU: {
-    EN_COURS: ["USER", "TECH", "ADMIN"],
+    OUVERT: ["USER", "TECH", "ADMIN"],
     FERME: ["USER", "ADMIN"],
   },
   FERME: {},
@@ -194,14 +194,19 @@ function canModifyStatus(user, ticket) {
   return user.role !== "TECH" || ticket.technicianId === user.id;
 }
 
-export function getAllowedNextStatuses(user, ticket) {
-  if (!canModifyStatus(user, ticket)) {
-    return [];
+function canChangeStatus(user, ticket, nextStatus, allowedRoles) {
+  if (ticket.status === "RESOLU" && nextStatus === "OUVERT") {
+    return ticket.authorId === user.id;
   }
 
+  return canModifyStatus(user, ticket) &&
+    allowedRoles.includes(user.role);
+}
+
+export function getAllowedNextStatuses(user, ticket) {
   return Object.entries(statusTransitions[ticket.status] ?? {})
     .filter(([nextStatus, allowedRoles]) =>
-      allowedRoles.includes(user.role) &&
+      canChangeStatus(user, ticket, nextStatus, allowedRoles) &&
       (nextStatus !== "EN_COURS" || ticket.technicianId !== null)
     )
     .map(([nextStatus]) => nextStatus);
@@ -215,17 +220,13 @@ export async function changeTicketStatus(user, ticketId, nextStatus) {
       throw new HttpError(404, "Ticket introuvable");
     }
 
-    if (!canModifyStatus(user, ticket)) {
-      throw new HttpError(403, "Accès interdit");
-    }
-
     const allowedRoles = statusTransitions[ticket.status]?.[nextStatus];
 
     if (!allowedRoles) {
       throw new HttpError(409, "Transition de statut invalide");
     }
 
-    if (!allowedRoles.includes(user.role)) {
+    if (!canChangeStatus(user, ticket, nextStatus, allowedRoles)) {
       throw new HttpError(403, "Accès interdit");
     }
 

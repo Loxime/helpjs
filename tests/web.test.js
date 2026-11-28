@@ -541,7 +541,7 @@ test("USER peut rouvrir ou fermer son ticket résolu", async () => {
     const resolved = await getTicketDetailAs(owner, ownAssigned.id);
 
     assert.equal(resolved.status, 200);
-    assert.match(resolved.text, /value="EN_COURS"/);
+    assert.match(resolved.text, /value="OUVERT"/);
     assert.match(resolved.text, /value="FERME"/);
   });
 });

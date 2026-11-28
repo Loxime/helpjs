@@ -786,11 +786,11 @@ test("USER peut rouvrir son ticket résolu", async () => {
     });
 
     const response = await patchStatusAs(
-      owner, ownAssigned.id, { status: "EN_COURS" }
+      owner, ownAssigned.id, { status: "OUVERT" }
     );
 
     assert.equal(response.status, 200);
-    assert.equal(response.body.status, "EN_COURS");
+    assert.equal(response.body.status, "OUVERT");
   });
 });
 
@@ -1478,5 +1478,104 @@ test("TECH lit mais ne modifie pas le ticket attribué à un collègue", async (
     assert.equal(update.status, 403);
     assert.equal(update.body.error, "Accès interdit");
     assert.equal(after.status, before.status);
+  });
+});
+
+test("L'auteur rouvre un ticket résolu vers OUVERT avec historique", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned, ownUnassigned }) => {
+    for (const ticket of [ownAssigned, ownUnassigned]) {
+      await prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { status: "RESOLU" },
+      });
+
+      const response = await patchStatusAs(
+        owner,
+        ticket.id,
+        { status: "OUVERT" }
+      );
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.status, "OUVERT");
+      assert.equal(
+        response.body.technicianId,
+        ticket.id === ownAssigned.id ? tech.id : null
+      );
+
+      const events = await prisma.ticketEvent.findMany({
+        where: { ticketId: ticket.id },
+      });
+
+      assert.equal(events.length, 1);
+      assert.equal(events[0].type, "STATUS_CHANGED");
+      assert.equal(events[0].actorId, owner.id);
+      assert.equal(events[0].fromStatus, "RESOLU");
+      assert.equal(events[0].toStatus, "OUVERT");
+    }
+  });
+});
+
+test("Seul l'auteur peut rouvrir un ticket résolu", async () => {
+  await withFixture(async ({ owner, tech, admin, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    for (const actor of [tech, admin]) {
+      const response = await patchStatusAs(
+        actor,
+        ownAssigned.id,
+        { status: "OUVERT" }
+      );
+
+      assert.equal(response.status, 403);
+    }
+
+    for (const actor of [owner, tech, admin]) {
+      const response = await patchStatusAs(
+        actor,
+        ownAssigned.id,
+        { status: "EN_COURS" }
+      );
+
+      assert.equal(response.status, 409);
+    }
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownAssigned.id },
+    });
+
+    assert.equal(stored.status, "RESOLU");
+    assert.equal(
+      await prisma.ticketEvent.count({
+        where: { ticketId: ownAssigned.id },
+      }),
+      0
+    );
+  });
+});
+
+test("Un auteur devenu TECH peut rouvrir son propre ticket", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { role: "TECH" },
+    });
+
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const response = await patchStatusAs(
+      owner,
+      ownAssigned.id,
+      { status: "OUVERT" }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, "OUVERT");
+    assert.equal(response.body.technicianId, tech.id);
   });
 });
