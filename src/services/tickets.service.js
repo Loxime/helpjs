@@ -63,7 +63,11 @@ export async function getVisibleTicketById(user, id, db = prisma) {
 }
 
 export async function assignTicket(user, ticketId, technicianId) {
-  if (user.role !== "ADMIN") {
+  if (user.role !== "ADMIN" && user.role !== "TECH") {
+    throw new HttpError(403, "Accès interdit");
+  }
+
+  if (user.role === "TECH" && technicianId !== user.id) {
     throw new HttpError(403, "Accès interdit");
   }
 
@@ -92,6 +96,53 @@ export async function assignTicket(user, ticketId, technicianId) {
 
       if (!ticket) {
         throw new HttpError(404, "Ticket introuvable");
+      }
+
+      if (user.role === "TECH") {
+        if (ticket.status !== "OUVERT" || ticket.technicianId !== null) {
+          throw new HttpError(409, "Ticket indisponible");
+        }
+
+        const claimed = await tx.ticket.updateMany({
+          where: {
+            id: ticketId,
+            status: "OUVERT",
+            technicianId: null,
+          },
+          data: {
+            technicianId: user.id,
+            status: "EN_COURS",
+          },
+        });
+
+        if (claimed.count !== 1) {
+          throw new HttpError(409, "Ticket modifié entre-temps");
+        }
+
+        await tx.ticketEvent.create({
+          data: {
+            type: "ASSIGNMENT_CHANGED",
+            ticketId,
+            actorId: user.id,
+            fromTechnicianId: null,
+            toTechnicianId: user.id,
+          },
+        });
+
+        await tx.ticketEvent.create({
+          data: {
+            type: "STATUS_CHANGED",
+            ticketId,
+            actorId: user.id,
+            fromStatus: "OUVERT",
+            toStatus: "EN_COURS",
+          },
+        });
+
+        return tx.ticket.findUnique({
+          where: { id: ticketId },
+          select: ticketSelect,
+        });
       }
 
       if (ticket.technicianId === technicianId) {

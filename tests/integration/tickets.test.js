@@ -425,6 +425,125 @@ function patchAssignmentAs(user, ticketId, body, claimedRole = user.role) {
     .send(body);
 }
 
+test("TECH prend un ticket libre et le démarre atomiquement", async () => {
+  await withFixture(async ({ tech, ownUnassigned }) => {
+    const response = await patchAssignmentAs(
+      tech, ownUnassigned.id, { technicianId: tech.id }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.technicianId, tech.id);
+    assert.equal(response.body.status, "EN_COURS");
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ownUnassigned.id },
+    });
+    assert.equal(ticket.technicianId, tech.id);
+    assert.equal(ticket.status, "EN_COURS");
+
+    const events = await prisma.ticketEvent.findMany({
+      where: { ticketId: ownUnassigned.id },
+      orderBy: { id: "asc" },
+    });
+    assert.deepEqual(events.map((event) => event.type), [
+      "ASSIGNMENT_CHANGED", "STATUS_CHANGED",
+    ]);
+    assert.equal(events[0].actorId, tech.id);
+    assert.equal(events[0].fromTechnicianId, null);
+    assert.equal(events[0].toTechnicianId, tech.id);
+    assert.equal(events[1].actorId, tech.id);
+    assert.equal(events[1].fromStatus, "OUVERT");
+    assert.equal(events[1].toStatus, "EN_COURS");
+
+    const resolved = await patchStatusAs(
+      tech, ownUnassigned.id, { status: "RESOLU" }
+    );
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.status, "RESOLU");
+  });
+});
+
+test("TECH ne peut voler ni reprendre un ticket déjà affecté", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { role: "TECH" },
+    });
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { technicianId: owner.id },
+    });
+
+    const stolen = await patchAssignmentAs(
+      tech, ownAssigned.id, { technicianId: tech.id }
+    );
+    assert.equal(stolen.status, 409);
+
+    const repeated = await patchAssignmentAs(
+      owner, ownAssigned.id, { technicianId: owner.id }
+    );
+    assert.equal(repeated.status, 409);
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ownAssigned.id },
+    });
+    assert.equal(ticket.technicianId, owner.id);
+    assert.equal(ticket.status, "OUVERT");
+    assert.equal(await prisma.ticketEvent.count({
+      where: { ticketId: ownAssigned.id },
+    }), 0);
+  });
+});
+
+test("TECH ne peut prendre un ticket non ouvert", async () => {
+  await withFixture(async ({ tech, ownUnassigned }) => {
+    for (const status of ["EN_COURS", "RESOLU", "FERME"]) {
+      await prisma.ticket.update({
+        where: { id: ownUnassigned.id },
+        data: { status },
+      });
+
+      const response = await patchAssignmentAs(
+        tech, ownUnassigned.id, { technicianId: tech.id }
+      );
+      assert.equal(response.status, 409);
+    }
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ownUnassigned.id },
+    });
+    assert.equal(ticket.technicianId, null);
+    assert.equal(await prisma.ticketEvent.count({
+      where: { ticketId: ownUnassigned.id },
+    }), 0);
+  });
+});
+
+test("TECH ne peut affecter autrui et USER ne peut prendre un ticket", async () => {
+  await withFixture(async ({ owner, tech, ownUnassigned }) => {
+    for (const technicianId of [owner.id, null]) {
+      const response = await patchAssignmentAs(
+        tech, ownUnassigned.id, { technicianId }, "ADMIN"
+      );
+      assert.equal(response.status, 403);
+    }
+
+    const user = await patchAssignmentAs(
+      owner, ownUnassigned.id, { technicianId: tech.id }, "TECH"
+    );
+    assert.equal(user.status, 403);
+
+    const ticket = await prisma.ticket.findUnique({
+      where: { id: ownUnassigned.id },
+    });
+    assert.equal(ticket.technicianId, null);
+    assert.equal(ticket.status, "OUVERT");
+    assert.equal(await prisma.ticketEvent.count({
+      where: { ticketId: ownUnassigned.id },
+    }), 0);
+  });
+});
+
 test("ADMIN attribue un ticket à un technicien actif", async () => {
   await withFixture(async ({ admin, tech, ownUnassigned }) => {
     const response = await patchAssignmentAs(
@@ -479,18 +598,16 @@ test("ADMIN désaffecte un ticket", async () => {
   });
 });
 
-test("USER et TECH ne peuvent pas modifier une affectation", async () => {
+test("USER ne peut pas modifier une affectation", async () => {
   await withFixture(async ({ owner, tech, ownUnassigned }) => {
-    for (const user of [owner, tech]) {
-      const response = await patchAssignmentAs(
-        user,
-        ownUnassigned.id,
-        { technicianId: tech.id },
-        "ADMIN"
-      );
+    const response = await patchAssignmentAs(
+      owner,
+      ownUnassigned.id,
+      { technicianId: tech.id },
+      "ADMIN"
+    );
 
-      assert.equal(response.status, 403);
-    }
+    assert.equal(response.status, 403);
 
     const stored = await prisma.ticket.findUnique({
       where: { id: ownUnassigned.id },
