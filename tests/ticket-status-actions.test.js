@@ -20,7 +20,7 @@ const cases = [
 for (const [status, role, technicianId, expected] of cases) {
   test(`Transitions ${status} / ${role} / technicien ${technicianId}`, () => {
     const actual = ticketsService.getAllowedNextStatuses(
-      { role },
+      { id: 3, role },
       { status, technicianId }
     );
 

@@ -19,7 +19,7 @@ function visibleTicketsFilter(user) {
       return { authorId: user.id };
 
     case "TECH":
-      return { technicianId: user.id };
+      return {};
 
     case "ADMIN":
       return {};
@@ -139,7 +139,15 @@ const statusTransitions = {
   FERME: {},
 };
 
+function canModifyStatus(user, ticket) {
+  return user.role !== "TECH" || ticket.technicianId === user.id;
+}
+
 export function getAllowedNextStatuses(user, ticket) {
+  if (!canModifyStatus(user, ticket)) {
+    return [];
+  }
+
   return Object.entries(statusTransitions[ticket.status] ?? {})
     .filter(([nextStatus, allowedRoles]) =>
       allowedRoles.includes(user.role) &&
@@ -154,6 +162,10 @@ export async function changeTicketStatus(user, ticketId, nextStatus) {
 
     if (!ticket) {
       throw new HttpError(404, "Ticket introuvable");
+    }
+
+    if (!canModifyStatus(user, ticket)) {
+      throw new HttpError(403, "Accès interdit");
     }
 
     const allowedRoles = statusTransitions[ticket.status]?.[nextStatus];

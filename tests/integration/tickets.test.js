@@ -123,14 +123,14 @@ test("USER consulte uniquement ses tickets", async () => {
   });
 });
 
-test("TECH consulte uniquement les tickets assignés", async () => {
+test("TECH consulte tous les tickets", async () => {
   await withFixture(async (data) => {
     const response = await getTickets(data.tech);
 
     assert.equal(response.status, 200);
     assert.deepEqual(
       sortedIds(response.body),
-      [data.ownAssigned.id, data.otherAssigned.id]
+      [data.ownAssigned.id, data.ownUnassigned.id, data.otherAssigned.id, data.otherUnassigned.id]
         .sort((a, b) => a - b)
     );
   });
@@ -357,12 +357,12 @@ test("GET /api/tickets/:id : USER ne consulte pas le ticket d'un autre", async (
   });
 });
 
-test("GET /api/tickets/:id : TECH ne consulte pas un ticket non assigné", async () => {
+test("GET /api/tickets/:id : TECH consulte un ticket non assigné", async () => {
   await withFixture(async ({ tech, ownUnassigned }) => {
     const response = await getTicketAs(tech, ownUnassigned.id);
 
-    assert.equal(response.status, 404);
-    assert.equal(response.body.error, "Ticket introuvable");
+    assert.equal(response.status, 200);
+    assert.equal(response.body.id, ownUnassigned.id);
   });
 });
 
@@ -696,14 +696,14 @@ test("USER ne peut démarrer un ticket avec un rôle JWT falsifié", async () =>
   });
 });
 
-test("TECH ne peut modifier un ticket non assigné", async () => {
+test("TECH ne peut modifier le statut d'un ticket non assigné", async () => {
   await withFixture(async ({ tech, otherUnassigned }) => {
     const response = await patchStatusAs(
       tech, otherUnassigned.id, { status: "EN_COURS" }
     );
 
-    assert.equal(response.status, 404);
-    assert.equal(response.body.error, "Ticket introuvable");
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error, "Accès interdit");
   });
 });
 
@@ -889,19 +889,32 @@ test("TECH assigné et ADMIN peuvent commenter", async () => {
   });
 });
 
-test("Un ticket non accessible ne divulgue pas ses commentaires", async () => {
-  await withFixture(async ({ owner, tech, otherUnassigned }) => {
-    for (const user of [owner, tech]) {
-      const list = await getCommentsAs(user, otherUnassigned.id);
-      const created = await postCommentAs(user, otherUnassigned.id, {
-        content: "Tentative interdite",
-      });
+test("Un utilisateur ne voit pas les commentaires d'autrui, TECH les voit", async () => {
+  await withFixture(async ({ owner, tech, ownUnassigned, otherUnassigned }) => {
+    const userCookie = `token=${signToken(owner)}`;
+    const techCookie = `token=${signToken(tech)}`;
 
-      assert.equal(list.status, 404);
-      assert.equal(list.body.error, "Ticket introuvable");
-      assert.equal(created.status, 404);
-      assert.equal(created.body.error, "Ticket introuvable");
-    }
+    const blockedRead = await request(app)
+      .get(`/api/tickets/${otherUnassigned.id}/comments`)
+      .set("Cookie", userCookie);
+    const blockedPost = await request(app)
+      .post(`/api/tickets/${otherUnassigned.id}/comments`)
+      .set("Cookie", userCookie)
+      .set("Sec-Fetch-Site", "same-origin")
+      .send({ content: "Tentative interdite" });
+    const techRead = await request(app)
+      .get(`/api/tickets/${ownUnassigned.id}/comments`)
+      .set("Cookie", techCookie);
+    const techPost = await request(app)
+      .post(`/api/tickets/${ownUnassigned.id}/comments`)
+      .set("Cookie", techCookie)
+      .set("Sec-Fetch-Site", "same-origin")
+      .send({ content: "Réponse du technicien" });
+
+    assert.equal(blockedRead.status, 404);
+    assert.equal(blockedPost.status, 404);
+    assert.equal(techRead.status, 200);
+    assert.equal(techPost.status, 201);
   });
 });
 
@@ -1248,32 +1261,48 @@ test("Historique API : un ticket sans événement retourne une liste vide", asyn
   });
 });
 
-test("Historique API : les tickets non accessibles restent masqués", async () => {
-  await withFixture(async ({ owner, tech, otherUnassigned }) => {
-    const cases = [
-      getHistoryAs(owner, otherUnassigned.id),
-      getHistoryAs(tech, otherUnassigned.id),
-      getHistoryAs(owner, otherUnassigned.id, {}, "ADMIN"),
-    ];
+test("Historique API : USER ne lit pas l'historique d'autrui, TECH le lit", async () => {
+  await withFixture(async ({ owner, tech, ownUnassigned, otherUnassigned }) => {
+    const userCookie = `token=${signToken(owner)}`;
+    const techCookie = `token=${signToken(tech)}`;
 
-    for (const pending of cases) {
-      const response = await pending;
-      assert.equal(response.status, 404);
-      assert.equal(response.body.error, "Ticket introuvable");
-    }
+    const denied = await request(app)
+      .get(`/api/tickets/${otherUnassigned.id}/history`)
+      .set("Cookie", userCookie);
+    const allowed = await request(app)
+      .get(`/api/tickets/${ownUnassigned.id}/history`)
+      .set("Cookie", techCookie);
+
+    assert.equal(denied.status, 404);
+    assert.equal(allowed.status, 200);
+    assert.ok(Array.isArray(allowed.body.items));
   });
 });
 
-test("Historique API : un ancien technicien perd l'accès", async () => {
-  await withFixture(async ({ admin, tech, ownAssigned }) => {
-    const updated = await patchAssignmentAs(
-      admin, ownAssigned.id, { technicianId: null }
-    );
-    assert.equal(updated.status, 200);
+test("Historique API : un ancien technicien conserve la lecture sans pouvoir modifier", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { role: "TECH" },
+    });
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { technicianId: owner.id },
+    });
 
-    const response = await getHistoryAs(tech, ownAssigned.id);
+    const cookie = `token=${signToken(tech)}`;
+    const history = await request(app)
+      .get(`/api/tickets/${ownAssigned.id}/history`)
+      .set("Cookie", cookie);
+    const update = await request(app)
+      .patch(`/api/tickets/${ownAssigned.id}/status`)
+      .set("Cookie", cookie)
+      .set("Sec-Fetch-Site", "same-origin")
+      .send({ status: "EN_COURS" });
 
-    assert.equal(response.status, 404);
+    assert.equal(history.status, 200);
+    assert.ok(Array.isArray(history.body.items));
+    assert.equal(update.status, 403);
   });
 });
 
@@ -1304,4 +1333,33 @@ test("Historique API : authentification obligatoire", async () => {
   const response = await request(app).get("/api/tickets/1/history");
 
   assert.equal(response.status, 401);
+});
+
+test("TECH lit mais ne modifie pas le ticket attribué à un collègue", async () => {
+  await withFixture(async ({ owner, tech, otherAssigned }) => {
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { role: "TECH" },
+    });
+    await prisma.ticket.update({
+      where: { id: otherAssigned.id },
+      data: { technicianId: owner.id },
+    });
+
+    const before = await prisma.ticket.findUnique({
+      where: { id: otherAssigned.id },
+    });
+    const read = await getTicketAs(tech, otherAssigned.id);
+    const update = await patchStatusAs(
+      tech, otherAssigned.id, { status: "EN_COURS" }
+    );
+    const after = await prisma.ticket.findUnique({
+      where: { id: otherAssigned.id },
+    });
+
+    assert.equal(read.status, 200);
+    assert.equal(update.status, 403);
+    assert.equal(update.body.error, "Accès interdit");
+    assert.equal(after.status, before.status);
+  });
 });

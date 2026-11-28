@@ -129,15 +129,15 @@ test("USER voit uniquement ses propres tickets", async () => {
   });
 });
 
-test("TECH voit uniquement les tickets qui lui sont assignés", async () => {
+test("TECH voit tous les tickets sur le tableau de bord", async () => {
   await withFixture(async (data) => {
     const response = await getDashboard(data.tech);
 
     assert.equal(response.status, 200);
     assert.ok(response.text.includes(data.ownAssigned.title));
     assert.ok(response.text.includes(data.otherAssigned.title));
-    assert.ok(!response.text.includes(data.ownUnassigned.title));
-    assert.ok(!response.text.includes(data.otherUnassigned.title));
+    assert.ok(response.text.includes(data.ownUnassigned.title));
+    assert.ok(response.text.includes(data.otherUnassigned.title));
   });
 });
 
@@ -341,13 +341,13 @@ test("USER consulte le détail et les commentaires de son ticket", async () => {
   });
 });
 
-test("TECH consulte seulement les tickets assignés", async () => {
+test("TECH consulte les détails assignés et non assignés", async () => {
   await withFixture(async ({ tech, ownAssigned, ownUnassigned }) => {
     const allowed = await getTicketDetailAs(tech, ownAssigned.id);
-    const denied = await getTicketDetailAs(tech, ownUnassigned.id);
+    const unassigned = await getTicketDetailAs(tech, ownUnassigned.id);
 
     assert.equal(allowed.status, 200);
-    assert.equal(denied.status, 404);
+    assert.equal(unassigned.status, 200);
   });
 });
 
@@ -851,5 +851,26 @@ test("Le détail d'un ticket charge ses feuilles CSS externes", async () => {
       (page.text.match(/<script>/g) ?? []).length,
       3
     );
+  });
+});
+
+test("TECH ne voit pas d'action de statut sur le ticket d'un collègue", async () => {
+  await withFixture(async ({ owner, tech, otherAssigned }) => {
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { role: "TECH" },
+    });
+    await prisma.ticket.update({
+      where: { id: otherAssigned.id },
+      data: { technicianId: owner.id },
+    });
+
+    const response = await getTicketDetailAs(tech, otherAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.ok(response.text.includes(otherAssigned.title));
+    assert.ok(!response.text.includes(
+      `action="/api/tickets/${otherAssigned.id}/status"`
+    ));
   });
 });
