@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { prisma } from "../db.js";
 import { HttpError } from "../HttpError.js";
 
@@ -127,4 +128,61 @@ export async function changeUserRole(actor, targetId, nextRole) {
   }
 
   return findActiveUserById(targetId);
+}
+
+export async function deleteUserForAdmin(actor, targetId) {
+  const admin = await requireCurrentAdmin(actor);
+
+  if (
+    !Number.isSafeInteger(targetId)
+    || targetId <= 0
+    || targetId > 2147483647
+  ) {
+    throw new HttpError(400, "Identifiant invalide");
+  }
+
+  if (targetId === admin.id) {
+    throw new HttpError(409, "Impossible de supprimer son propre compte");
+  }
+
+  const target = await findActiveUserById(targetId);
+
+  if (!target) {
+    throw new HttpError(404, "Utilisateur introuvable");
+  }
+
+  const assignedTickets = await prisma.ticket.count({
+    where: { technicianId: targetId },
+  });
+
+  if (assignedTickets > 0) {
+    throw new HttpError(
+      409,
+      "Désaffectez les tickets avant de supprimer ce compte"
+    );
+  }
+
+  const deletedAt = new Date();
+
+  const result = await prisma.user.updateMany({
+    where: {
+      id: targetId,
+      role: target.role,
+      disabledAt: null,
+      anonymizedAt: null,
+    },
+    data: {
+      email: `deleted-${targetId}@deleted.invalid`,
+      passwordHash: randomBytes(32).toString("hex"),
+      role: "USER",
+      disabledAt: deletedAt,
+      anonymizedAt: deletedAt,
+    },
+  });
+
+  if (result.count !== 1) {
+    throw new HttpError(409, "Compte modifié entre-temps");
+  }
+
+  return { id: targetId };
 }

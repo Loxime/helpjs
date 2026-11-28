@@ -13,6 +13,7 @@ const {
   findActiveUserById,
   listUsersForAdmin,
   changeUserRole,
+  deleteUserForAdmin,
 } = await import(
   "../../src/services/users.service.js"
 );
@@ -332,6 +333,186 @@ test("Un TECH assigné ne peut être rétrogradé sans désaffectation", async (
         const unchanged = await findActiveUserById(tech.id);
 
         assert.equal(unchanged.role, "TECH");
+      } finally {
+        await prisma.ticket.delete({
+          where: { id: ticket.id },
+        });
+      }
+    }
+  );
+});
+
+test("ADMIN anonymise un compte sans supprimer ses tickets ni commentaires", async () => {
+  await withManagementUsers(
+    ["ADMIN", "USER"],
+    async ([admin, target]) => {
+      const ticket = await prisma.ticket.create({
+        data: {
+          title: "Incident conservé",
+          description: "Historique après suppression du compte",
+          authorId: target.id,
+        },
+      });
+
+      try {
+        const comment = await prisma.comment.create({
+          data: {
+            content: "Commentaire conservé",
+            authorId: target.id,
+            ticketId: ticket.id,
+          },
+        });
+
+        const result = await deleteUserForAdmin(admin, target.id);
+
+        assert.deepEqual(result, { id: target.id });
+
+        const stored = await prisma.user.findUnique({
+          where: { id: target.id },
+        });
+
+        assert.ok(stored);
+        assert.ok(stored.disabledAt instanceof Date);
+        assert.ok(stored.anonymizedAt instanceof Date);
+
+        assert.equal(stored.email, `deleted-${target.id}@deleted.invalid`);
+        assert.notEqual(stored.email, target.email);
+        assert.notEqual(
+          stored.passwordHash,
+          "hash-fictif-reserve-aux-tests"
+        );
+        assert.equal(stored.role, "USER");
+
+        assert.equal(
+          await findActiveUserById(target.id),
+          null
+        );
+
+        const accounts = await listUsersForAdmin(admin);
+
+        assert.equal(
+          accounts.some((account) => account.id === target.id),
+          false
+        );
+
+        const savedTicket = await prisma.ticket.findUnique({
+          where: { id: ticket.id },
+        });
+
+        const savedComment = await prisma.comment.findUnique({
+          where: { id: comment.id },
+        });
+
+        assert.equal(savedTicket.authorId, target.id);
+        assert.equal(savedComment.authorId, target.id);
+        assert.equal(savedComment.content, "Commentaire conservé");
+      } finally {
+        await prisma.comment.deleteMany({
+          where: { ticketId: ticket.id },
+        });
+
+        await prisma.ticket.delete({
+          where: { id: ticket.id },
+        });
+      }
+    }
+  );
+});
+
+test("ADMIN ne peut pas supprimer son propre compte", async () => {
+  await withManagementUsers(["ADMIN"], async ([admin]) => {
+    await assert.rejects(
+      deleteUserForAdmin(admin, admin.id),
+      hasStatus(409)
+    );
+
+    assert.ok(await findActiveUserById(admin.id));
+  });
+});
+
+test("USER et TECH ne peuvent supprimer aucun compte", async () => {
+  await withManagementUsers(
+    ["USER", "TECH", "USER"],
+    async ([owner, tech, target]) => {
+      for (const actor of [owner, tech]) {
+        await assert.rejects(
+          deleteUserForAdmin(actor, target.id),
+          hasStatus(403)
+        );
+      }
+
+      assert.ok(await findActiveUserById(target.id));
+    }
+  );
+});
+
+test("Un rôle ADMIN falsifié ne permet pas la suppression", async () => {
+  await withManagementUsers(
+    ["USER", "USER"],
+    async ([actor, target]) => {
+      await assert.rejects(
+        deleteUserForAdmin(
+          { ...actor, role: "ADMIN" },
+          target.id
+        ),
+        hasStatus(403)
+      );
+
+      assert.ok(await findActiveUserById(target.id));
+    }
+  );
+});
+
+test("La suppression valide strictement les identifiants", async () => {
+  await withManagementUsers(["ADMIN"], async ([admin]) => {
+    for (const id of [0, -1, "1", null, 2147483648]) {
+      await assert.rejects(
+        deleteUserForAdmin(admin, id),
+        hasStatus(400)
+      );
+    }
+  });
+});
+
+test("Un compte absent ou déjà supprimé ne peut être supprimé", async () => {
+  await withManagementUsers(
+    ["ADMIN", "USER"],
+    async ([admin, target]) => {
+      await assert.rejects(
+        deleteUserForAdmin(admin, 2147483647),
+        hasStatus(404)
+      );
+
+      await deleteUserForAdmin(admin, target.id);
+
+      await assert.rejects(
+        deleteUserForAdmin(admin, target.id),
+        hasStatus(404)
+      );
+    }
+  );
+});
+
+test("La suppression refuse un technicien encore assigné", async () => {
+  await withManagementUsers(
+    ["ADMIN", "TECH"],
+    async ([admin, tech]) => {
+      const ticket = await prisma.ticket.create({
+        data: {
+          title: "Incident attribué",
+          description: "Suppression d'un technicien assigné",
+          authorId: admin.id,
+          technicianId: tech.id,
+        },
+      });
+
+      try {
+        await assert.rejects(
+          deleteUserForAdmin(admin, tech.id),
+          hasStatus(409)
+        );
+
+        assert.ok(await findActiveUserById(tech.id));
       } finally {
         await prisma.ticket.delete({
           where: { id: ticket.id },
