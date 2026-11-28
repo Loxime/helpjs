@@ -28,13 +28,10 @@
       color: var(--helpjs-muted);
     }
 
-    .panel {
-      padding: 1.5rem;
-      margin-top: 1.5rem;
-      background: var(--helpjs-surface);
-      border: 1px solid var(--helpjs-border);
-      border-radius: 12px;
-    }
+.panel {
+  padding: 1.5rem;
+  margin-top: 1.5rem;
+}
 
     .metadata {
       display: flex;
@@ -43,13 +40,10 @@
       margin-top: 1.5rem;
     }
 
-    .badge {
-      padding: .4rem .7rem;
-      background: var(--helpjs-badge-background);
-      color: var(--helpjs-primary);
-      border-radius: 999px;
-      font-size: .85rem;
-    }
+.badge {
+  padding: .4rem .7rem;
+  font-size: .85rem;
+}
 
     .description,
     .comment-content {

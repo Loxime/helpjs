@@ -37,12 +37,9 @@
       margin-bottom: 2rem;
     }
 
-    .panel {
-      background: var(--helpjs-surface);
-      border: 1px solid var(--helpjs-border);
-      border-radius: 12px;
-      overflow: hidden;
-    }
+.panel {
+  overflow: hidden;
+}
 
     .table-wrapper {
       overflow-x: auto;
@@ -95,15 +92,12 @@
       overflow-wrap: anywhere;
     }
 
-    .badge {
-      display: inline-block;
-      padding: .3rem .65rem;
-      border-radius: 999px;
-      background: var(--helpjs-badge-background);
-      color: var(--helpjs-primary);
-      font-size: .8rem;
-      white-space: nowrap;
-    }
+.badge {
+  display: inline-block;
+  padding: .3rem .65rem;
+  font-size: .8rem;
+  white-space: nowrap;
+}
 
     .empty {
       padding: 3rem 1rem;
