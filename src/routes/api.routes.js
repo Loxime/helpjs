@@ -40,10 +40,23 @@ const assignmentSchema = z.strictObject({
   technicianId: z.number().int().positive().max(2147483647).nullable(),
 });
 
+const ticketListQuerySchema = z.strictObject({
+  status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"]).optional(),
+});
+
 router.use(requireAuth);
 
 router.get("/", async (req, res) => {
-  const tickets = await listVisibleTickets(req.user);
+  const parsed = ticketListQuerySchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    throw new HttpError(400, "Filtre invalide");
+  }
+
+  const tickets = await listVisibleTickets(
+    req.user,
+    parsed.data.status
+  );
 
   res.json(tickets);
 });

@@ -35,9 +35,12 @@ const priorityRank = {
   BASSE: 2,
 };
 
-export async function listVisibleTickets(user) {
+export async function listVisibleTickets(user, status = undefined) {
   const tickets = await prisma.ticket.findMany({
-    where: visibleTicketsFilter(user),
+    where: {
+      ...visibleTicketsFilter(user),
+      ...(status === undefined ? {} : { status }),
+    },
     select: ticketSelect,
     orderBy: [
       { createdAt: "desc" },

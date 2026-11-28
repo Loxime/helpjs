@@ -1706,3 +1706,123 @@ test("USER et ADMIN conservent le tri par date décroissante", async () => {
     );
   });
 });
+
+test("GET /api/tickets filtre les tickets de USER sans divulguer ceux d'autrui", async () => {
+  await withFixture(async ({
+    owner,
+    ownAssigned,
+    ownUnassigned,
+    otherAssigned,
+  }) => {
+    await prisma.ticket.updateMany({
+      where: {
+        id: { in: [ownAssigned.id, otherAssigned.id] },
+      },
+      data: { status: "RESOLU" },
+    });
+
+    const resolved = await getTickets(owner)
+      .query({ status: "RESOLU" });
+
+    assert.equal(resolved.status, 200);
+    assert.deepEqual(
+      resolved.body.map((ticket) => ticket.id),
+      [ownAssigned.id]
+    );
+
+    const opened = await getTickets(owner)
+      .query({ status: "OUVERT" });
+
+    assert.equal(opened.status, 200);
+    assert.deepEqual(
+      opened.body.map((ticket) => ticket.id),
+      [ownUnassigned.id]
+    );
+
+    const empty = await getTickets(owner)
+      .query({ status: "FERME" });
+
+    assert.equal(empty.status, 200);
+    assert.deepEqual(empty.body, []);
+  });
+});
+
+test("GET /api/tickets filtre les tickets pour TECH et ADMIN", async () => {
+  await withFixture(async ({
+    tech,
+    admin,
+    ownAssigned,
+    otherAssigned,
+    otherUnassigned,
+  }) => {
+    await prisma.ticket.updateMany({
+      where: {
+        id: { in: [ownAssigned.id, otherAssigned.id] },
+      },
+      data: { status: "RESOLU" },
+    });
+
+    await prisma.ticket.update({
+      where: { id: otherUnassigned.id },
+      data: { status: "FERME" },
+    });
+
+    const technician = await getTickets(tech)
+      .query({ status: "RESOLU" });
+
+    assert.equal(technician.status, 200);
+    assert.deepEqual(
+      sortedIds(technician.body),
+      [ownAssigned.id, otherAssigned.id].sort((a, b) => a - b)
+    );
+
+    const administrator = await getTickets(admin)
+      .query({ status: "FERME" });
+
+    assert.equal(administrator.status, 200);
+    assert.deepEqual(
+      administrator.body.map((ticket) => ticket.id),
+      [otherUnassigned.id]
+    );
+  });
+});
+
+test("GET /api/tickets accepte les quatre statuts du référentiel", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    for (const status of ["OUVERT", "EN_COURS", "RESOLU", "FERME"]) {
+      await prisma.ticket.update({
+        where: { id: ownAssigned.id },
+        data: { status },
+      });
+
+      const response = await getTickets(tech).query({ status });
+
+      assert.equal(response.status, 200);
+      assert.ok(
+        response.body.some((ticket) => ticket.id === ownAssigned.id)
+      );
+      assert.ok(
+        response.body.every((ticket) => ticket.status === status)
+      );
+    }
+  });
+});
+
+test("GET /api/tickets refuse les filtres invalides", async () => {
+  await withFixture(async ({ tech }) => {
+    const invalidQueries = [
+      { status: "INVALIDE" },
+      { status: "ouvert" },
+      { status: "" },
+      { status: ["OUVERT", "FERME"] },
+      { unexpected: "value" },
+    ];
+
+    for (const query of invalidQueries) {
+      const response = await getTickets(tech).query(query);
+
+      assert.equal(response.status, 400);
+      assert.equal(response.body.error, "Filtre invalide");
+    }
+  });
+});
