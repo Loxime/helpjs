@@ -62,3 +62,35 @@ test("La page d'inscription utilise le CSS partagé", async () => {
   assert.match(stylesheet.text, /\.auth-page--register label\s*\{/);
   assert.match(stylesheet.text, /\.auth-page--register \.footer\s*\{/);
 });
+
+test("Les formulaires du détail partagent leurs styles de champs et boutons", async () => {
+  const [common, detail] = await Promise.all([
+    request(app).get("/assets/css/common.css"),
+    request(app).get("/assets/css/ticket.css"),
+  ]);
+
+  assert.equal(common.status, 200);
+  assert.equal(detail.status, 200);
+
+  assert.ok(common.text.includes(
+    ":is(#comment-form textarea, #status-form select, #assignment-form select)"
+  ));
+
+  assert.ok(common.text.includes(
+    ":is(#comment-form, #status-form, #assignment-form) button {"
+  ));
+
+  assert.ok(common.text.includes(
+    ":is(#comment-form, #status-form, #assignment-form) button:disabled"
+  ));
+
+  assert.doesNotMatch(
+    detail.text,
+    /background:\s*var\(--helpjs-primary\)/
+  );
+
+  assert.doesNotMatch(
+    detail.text,
+    /#(?:comment|status|assignment)-form button:disabled\s*\{/
+  );
+});

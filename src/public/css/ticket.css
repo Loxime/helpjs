@@ -97,9 +97,6 @@
     #comment-form textarea {
       width: 100%;
       padding: .85rem;
-      border: 1px solid var(--helpjs-field-border);
-      border-radius: 8px;
-      font: inherit;
       resize: vertical;
     }
 
@@ -107,12 +104,6 @@
       display: block;
       margin-top: .85rem;
       padding: .75rem 1.1rem;
-      border: 0;
-      border-radius: 8px;
-      background: var(--helpjs-primary);
-      color: white;
-      font: inherit;
-      cursor: pointer;
     }
 
     #comment-form textarea:focus-visible,
@@ -121,10 +112,7 @@
       outline-offset: 2px;
     }
 
-    #comment-form button:disabled {
-      opacity: .6;
-      cursor: wait;
-    }
+
 
     #comment-error {
       color: var(--helpjs-error);
@@ -147,27 +135,15 @@
 
     #status-form select {
       padding: .7rem;
-      border: 1px solid var(--helpjs-field-border);
-      border-radius: 8px;
       background: var(--helpjs-surface);
       color: inherit;
-      font: inherit;
     }
 
     #status-form button {
       padding: .75rem 1rem;
-      border: 0;
-      border-radius: 8px;
-      background: var(--helpjs-primary);
-      color: white;
-      font: inherit;
-      cursor: pointer;
     }
 
-    #status-form button:disabled {
-      opacity: .6;
-      cursor: wait;
-    }
+
 
     #status-error {
       flex-basis: 100%;
@@ -194,28 +170,16 @@
 
     #assignment-form select {
       padding: .7rem;
-      border: 1px solid var(--helpjs-field-border);
-      border-radius: 8px;
       background: var(--helpjs-surface);
       color: inherit;
-      font: inherit;
       max-width: 100%;
     }
 
     #assignment-form button {
       padding: .75rem 1rem;
-      border: 0;
-      border-radius: 8px;
-      background: var(--helpjs-primary);
-      color: white;
-      font: inherit;
-      cursor: pointer;
     }
 
-    #assignment-form button:disabled {
-      opacity: .6;
-      cursor: wait;
-    }
+
 
     #assignment-error {
       flex-basis: 100%;

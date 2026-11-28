@@ -30,6 +30,28 @@
   color: var(--helpjs-primary);
 }
 
+/* Champs et boutons des actions sur un ticket */
+
+:is(#comment-form textarea, #status-form select, #assignment-form select) {
+  border: 1px solid var(--helpjs-field-border);
+  border-radius: 8px;
+  font: inherit;
+}
+
+:is(#comment-form, #status-form, #assignment-form) button {
+  border: 0;
+  border-radius: 8px;
+  background: var(--helpjs-primary);
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+:is(#comment-form, #status-form, #assignment-form) button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
 /* Pages d'authentification */
 
 .auth-page {
