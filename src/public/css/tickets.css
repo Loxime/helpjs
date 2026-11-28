@@ -1,9 +1,3 @@
-:root {
-      font-family: system-ui, sans-serif;
-      color: #172033;
-      background: #f5f7fb;
-    }
-
     * {
       box-sizing: border-box;
     }
@@ -17,8 +11,8 @@
       justify-content: space-between;
       align-items: center;
       gap: 1rem;
-      background: #fff;
-      border-bottom: 1px solid #e4e8ef;
+      background: var(--helpjs-surface);
+      border-bottom: 1px solid var(--helpjs-border);
       padding: 1rem max(1rem, calc((100% - 1100px) / 2));
     }
 
@@ -39,13 +33,13 @@
     }
 
     .subtitle {
-      color: #627087;
+      color: var(--helpjs-muted);
       margin-bottom: 2rem;
     }
 
     .panel {
-      background: #fff;
-      border: 1px solid #e4e8ef;
+      background: var(--helpjs-surface);
+      border: 1px solid var(--helpjs-border);
       border-radius: 12px;
       overflow: hidden;
     }
@@ -62,7 +56,7 @@
 
     th, td {
       padding: 1rem;
-      border-bottom: 1px solid #edf0f5;
+      border-bottom: 1px solid var(--helpjs-divider);
       vertical-align: top;
     }
 
@@ -86,7 +80,7 @@
     }
 
     .ticket-title a:focus-visible {
-      outline: 3px solid #a5b4fc;
+      outline: 3px solid var(--helpjs-focus);
       outline-offset: 2px;
     }
 
@@ -95,7 +89,7 @@
     }
 
     .description {
-      color: #627087;
+      color: var(--helpjs-muted);
       font-size: .9rem;
       margin-top: .35rem;
       overflow-wrap: anywhere;
@@ -105,8 +99,8 @@
       display: inline-block;
       padding: .3rem .65rem;
       border-radius: 999px;
-      background: #edf2ff;
-      color: #304b90;
+      background: var(--helpjs-badge-background);
+      color: var(--helpjs-primary);
       font-size: .8rem;
       white-space: nowrap;
     }
@@ -114,7 +108,7 @@
     .empty {
       padding: 3rem 1rem;
       text-align: center;
-      color: #627087;
+      color: var(--helpjs-muted);
     }
 
     .sr-only {
@@ -140,16 +134,16 @@
     }
     .logout-button {
       padding: .65rem 1rem;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--helpjs-field-border);
       border-radius: 8px;
-      background: white;
-      color: #172033;
+      background: var(--helpjs-surface);
+      color: var(--helpjs-text);
       font: inherit;
       cursor: pointer;
     }
 
     .logout-button:focus-visible {
-      outline: 3px solid #a5b4fc;
+      outline: 3px solid var(--helpjs-focus);
       outline-offset: 2px;
     }
 
@@ -158,7 +152,7 @@
     }
 
     #logout-error {
-      color: #a21d29;
+      color: var(--helpjs-error);
       margin: .4rem 0 0;
     }
 
@@ -175,7 +169,7 @@
       justify-content: center;
       padding: .75rem 1.15rem;
       border-radius: 8px;
-      background: #304b90;
+      background: var(--helpjs-primary);
       color: white;
       font-weight: 600;
       text-decoration: none;
@@ -183,10 +177,10 @@
     }
 
     .create-ticket-link:hover {
-      background: #243b75;
+      background: var(--helpjs-primary-hover);
     }
 
     .create-ticket-link:focus-visible {
-      outline: 3px solid #a5b4fc;
+      outline: 3px solid var(--helpjs-focus);
       outline-offset: 2px;
     }

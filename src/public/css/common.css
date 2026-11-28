@@ -1,4 +1,7 @@
 :root {
+  font-family: system-ui, sans-serif;
+  color: var(--helpjs-text);
+  background: var(--helpjs-background);
   --helpjs-text: #172033;
   --helpjs-background: #f5f7fb;
   --helpjs-surface: #ffffff;
@@ -7,6 +10,10 @@
   --helpjs-muted: #627087;
   --helpjs-error: #a21d29;
   --helpjs-focus: #a5b4fc;
+  --helpjs-field-border: #cbd5e1;
+  --helpjs-divider: #edf0f5;
+  --helpjs-badge-background: #edf2ff;
+  --helpjs-primary-hover: #243b75;
 }
 
 /* Pages d'authentification */

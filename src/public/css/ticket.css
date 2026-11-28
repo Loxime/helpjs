@@ -1,21 +1,15 @@
-:root {
-      font-family: system-ui, sans-serif;
-      color: #172033;
-      background: #f5f7fb;
-    }
-
     * { box-sizing: border-box; }
 
     body { margin: 0; }
 
     header {
       padding: 1.25rem;
-      background: white;
-      border-bottom: 1px solid #e4e8ef;
+      background: var(--helpjs-surface);
+      border-bottom: 1px solid var(--helpjs-border);
     }
 
     header a {
-      color: #304b90;
+      color: var(--helpjs-primary);
       text-decoration: none;
     }
 
@@ -31,14 +25,14 @@
     }
 
     .muted {
-      color: #627087;
+      color: var(--helpjs-muted);
     }
 
     .panel {
       padding: 1.5rem;
       margin-top: 1.5rem;
-      background: white;
-      border: 1px solid #e4e8ef;
+      background: var(--helpjs-surface);
+      border: 1px solid var(--helpjs-border);
       border-radius: 12px;
     }
 
@@ -51,8 +45,8 @@
 
     .badge {
       padding: .4rem .7rem;
-      background: #edf2ff;
-      color: #304b90;
+      background: var(--helpjs-badge-background);
+      color: var(--helpjs-primary);
       border-radius: 999px;
       font-size: .85rem;
     }
@@ -66,7 +60,7 @@
     .comment,
     .event {
       padding: 1rem 0;
-      border-bottom: 1px solid #edf0f5;
+      border-bottom: 1px solid var(--helpjs-divider);
     }
 
     .comment:last-child,
@@ -86,18 +80,18 @@
     .next-page {
       display: inline-block;
       margin-top: 1rem;
-      color: #304b90;
+      color: var(--helpjs-primary);
     }
 
     a:focus-visible {
-      outline: 3px solid #a5b4fc;
+      outline: 3px solid var(--helpjs-focus);
       outline-offset: 2px;
     }
 
     #comment-form {
       margin-top: 1.5rem;
       padding-top: 1.5rem;
-      border-top: 1px solid #edf0f5;
+      border-top: 1px solid var(--helpjs-divider);
     }
 
     #comment-form label {
@@ -109,7 +103,7 @@
     #comment-form textarea {
       width: 100%;
       padding: .85rem;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--helpjs-field-border);
       border-radius: 8px;
       font: inherit;
       resize: vertical;
@@ -121,7 +115,7 @@
       padding: .75rem 1.1rem;
       border: 0;
       border-radius: 8px;
-      background: #304b90;
+      background: var(--helpjs-primary);
       color: white;
       font: inherit;
       cursor: pointer;
@@ -129,7 +123,7 @@
 
     #comment-form textarea:focus-visible,
     #comment-form button:focus-visible {
-      outline: 3px solid #a5b4fc;
+      outline: 3px solid var(--helpjs-focus);
       outline-offset: 2px;
     }
 
@@ -139,7 +133,7 @@
     }
 
     #comment-error {
-      color: #a21d29;
+      color: var(--helpjs-error);
     }
 
     [hidden] {
@@ -159,9 +153,9 @@
 
     #status-form select {
       padding: .7rem;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--helpjs-field-border);
       border-radius: 8px;
-      background: white;
+      background: var(--helpjs-surface);
       color: inherit;
       font: inherit;
     }
@@ -170,7 +164,7 @@
       padding: .75rem 1rem;
       border: 0;
       border-radius: 8px;
-      background: #304b90;
+      background: var(--helpjs-primary);
       color: white;
       font: inherit;
       cursor: pointer;
@@ -184,12 +178,12 @@
     #status-error {
       flex-basis: 100%;
       margin: 0;
-      color: #a21d29;
+      color: var(--helpjs-error);
     }
 
     #status-form select:focus-visible,
     #status-form button:focus-visible {
-      outline: 3px solid #a5b4fc;
+      outline: 3px solid var(--helpjs-focus);
       outline-offset: 2px;
     }
 
@@ -206,9 +200,9 @@
 
     #assignment-form select {
       padding: .7rem;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--helpjs-field-border);
       border-radius: 8px;
-      background: white;
+      background: var(--helpjs-surface);
       color: inherit;
       font: inherit;
       max-width: 100%;
@@ -218,7 +212,7 @@
       padding: .75rem 1rem;
       border: 0;
       border-radius: 8px;
-      background: #304b90;
+      background: var(--helpjs-primary);
       color: white;
       font: inherit;
       cursor: pointer;
@@ -231,6 +225,6 @@
 
     #assignment-error {
       flex-basis: 100%;
-      color: #a21d29;
+      color: var(--helpjs-error);
       margin: 0;
     }
