@@ -3,6 +3,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 
 import { router as apiRouter } from "./routes/api.routes.js";
+import { router as adminRouter } from "./routes/admin.routes.js";
 import { router as authRouter } from "./routes/auth.routes.js";
 import { router as webRouter } from "./routes/web.routes.js";
 import { loadUser } from "./middlewares/auth.js";
@@ -39,6 +40,7 @@ app.use(webRouter);
 
 app.use("/api/auth", authRouter);
 app.use("/api/tickets", apiRouter);
+app.use("/api/admin", adminRouter);
 
 app.use(notFound);
 app.use(errorHandler);
