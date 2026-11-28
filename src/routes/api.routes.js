@@ -163,6 +163,20 @@ router.patch("/:id/status", async (req, res) => {
     parsed.data.status
   );
 
+  try {
+    await notifyTicketSubscribers(
+      req.app.get("realtime"),
+      id,
+      "ticket:status-changed",
+      {
+        ticketId: ticket.id,
+        status: ticket.status,
+      }
+    );
+  } catch {
+    console.error("Notification de statut indisponible");
+  }
+
   res.json(ticket);
 });
 
