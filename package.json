@@ -5,7 +5,6 @@
   "main": "index.js",
   "scripts": {
     "test": "npm run test:prepare && cross-env DATABASE_URL=file:/app/prisma/helpjs.test.db node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
-    "predev": "npm test",
     "dev": "node --watch ./src/server.js",
     "pretest": "node --input-type=module -e \"import { globSync } from 'node:fs'; if (globSync('tests/*.test.js').length === 0) { console.error('Aucun test trouvé.'); process.exit(1); }\"",
     "test:prepare": "prisma generate && cross-env DATABASE_URL=file:/app/prisma/helpjs.test.db prisma migrate deploy"
