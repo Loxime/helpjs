@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { HttpError } from "../HttpError.js";
 
 export async function findActiveUserById(id) {
   return prisma.user.findFirst({
@@ -32,4 +33,98 @@ export async function listActiveTechnicians() {
       { id: "asc" },
     ],
   });
+}
+
+const manageableRoles = new Set(["USER", "TECH", "ADMIN"]);
+
+async function requireCurrentAdmin(actor) {
+  if (!Number.isSafeInteger(actor?.id) || actor.id <= 0) {
+    throw new HttpError(403, "Accès interdit");
+  }
+
+  const currentUser = await findActiveUserById(actor.id);
+
+  if (currentUser?.role !== "ADMIN") {
+    throw new HttpError(403, "Accès interdit");
+  }
+
+  return currentUser;
+}
+
+export async function listUsersForAdmin(actor) {
+  await requireCurrentAdmin(actor);
+
+  return prisma.user.findMany({
+    where: {
+      disabledAt: null,
+      anonymizedAt: null,
+    },
+    select: {
+      id: true,
+      email: true,
+      role: true,
+    },
+    orderBy: [
+      { email: "asc" },
+      { id: "asc" },
+    ],
+  });
+}
+
+export async function changeUserRole(actor, targetId, nextRole) {
+  const admin = await requireCurrentAdmin(actor);
+
+  if (
+    !Number.isSafeInteger(targetId)
+    || targetId <= 0
+    || targetId > 2147483647
+    || !manageableRoles.has(nextRole)
+  ) {
+    throw new HttpError(400, "Données invalides");
+  }
+
+  if (targetId === admin.id) {
+    throw new HttpError(409, "Impossible de modifier son propre rôle");
+  }
+
+  const target = await findActiveUserById(targetId);
+
+  if (!target) {
+    throw new HttpError(404, "Utilisateur introuvable");
+  }
+
+  if (target.role === nextRole) {
+    return target;
+  }
+
+  if (target.role === "TECH") {
+    const assignedTickets = await prisma.ticket.count({
+      where: { technicianId: targetId },
+    });
+
+    if (assignedTickets > 0) {
+      throw new HttpError(
+        409,
+        "Désaffectez les tickets avant de modifier ce rôle"
+      );
+    }
+  }
+
+  const result = await prisma.user.updateMany({
+    where: {
+      id: targetId,
+      role: target.role,
+      disabledAt: null,
+      anonymizedAt: null,
+    },
+    data: {
+      role: nextRole,
+    },
+  });
+
+  if (result.count !== 1) {
+    throw new HttpError(409, "Compte modifié entre-temps");
+  }
+
+  return findActiveUserById(targetId);
 }
