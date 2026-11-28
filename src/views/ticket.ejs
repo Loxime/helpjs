@@ -14,13 +14,13 @@
     <a id="back-to-tickets" href="/tickets">← Retour aux tickets</a>
   </header>
 
-  <main>
+  <main data-ticket-id="<%= ticket.id %>" data-ticket-status="<%= ticket.status %>">
     <p class="muted">Ticket #<%= ticket.id %></p>
 
     <h1><%= ticket.title %></h1>
 
     <div class="metadata">
-      <span class="badge">Statut : <%= ticket.status %></span>
+      <span id="ticket-status" class="badge" aria-live="polite">Statut : <%= ticket.status %></span>
       <span class="badge">Priorité : <%= ticket.priority %></span>
       <span class="badge">
         Technicien :
@@ -150,6 +150,7 @@
 
     <section class="panel">
       <h2>Commentaires</h2>
+      <div id="ticket-comments" aria-live="polite">
 
       <% if (comments.length === 0) { %>
         <p class="muted">Aucun commentaire.</p>
@@ -170,6 +171,8 @@
           </article>
         <% } %>
       <% } %>
+
+      </div>
 
       <% if (ticket.status !== "FERME") { %>
         <form
@@ -421,5 +424,7 @@
       });
     }
   </script>
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="/assets/js/ticket-realtime.js" defer></script>
 </body>
 </html>

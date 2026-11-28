@@ -1231,3 +1231,154 @@ test("Un nouveau ticket actualise le tableau sans recharger la page", async () =
     "1 ticket(s) accessibles"
   );
 });
+
+test("La fiche ticket charge le temps réel et identifie ses données", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await getTicketDetailAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.ok(response.text.includes(
+      `data-ticket-id="${ownAssigned.id}"`
+    ));
+    assert.match(response.text, /data-ticket-status="OUVERT"/);
+    assert.match(response.text, /id="ticket-status"/);
+    assert.match(response.text, /id="ticket-comments"/);
+    assert.match(
+      response.text,
+      /src="\/socket\.io\/socket\.io\.js"/
+    );
+    assert.match(
+      response.text,
+      /src="\/assets\/js\/ticket-realtime\.js"/
+    );
+  });
+});
+
+test("Le client temps réel actualise statut et commentaires sans HTML injecté", async () => {
+  const asset = await request(app)
+    .get("/assets/js/ticket-realtime.js");
+
+  assert.equal(asset.status, 200);
+  assert.doesNotMatch(asset.text, /innerHTML|insertAdjacentHTML/);
+
+  const listeners = new Map();
+  const requests = [];
+
+  const statusBadge = { textContent: "Statut : OUVERT" };
+  const statusForm = { hidden: false };
+  const commentForm = { hidden: false };
+
+  const commentsContainer = {
+    children: [],
+    replaceChildren(...children) {
+      this.children = children;
+    },
+  };
+
+  const elements = {
+    "main[data-ticket-id]": {
+      dataset: {
+        ticketId: "42",
+        ticketStatus: "OUVERT",
+      },
+    },
+    "#ticket-status": statusBadge,
+    "#ticket-comments": commentsContainer,
+    "#status-form": statusForm,
+    "#comment-form": commentForm,
+    "#claim-form": null,
+  };
+
+  const document = {
+    querySelector(selector) {
+      return elements[selector] ?? null;
+    },
+
+    createElement(tag) {
+      return {
+        tag,
+        className: "",
+        textContent: "",
+        children: [],
+        append(...children) {
+          this.children.push(...children);
+        },
+      };
+    },
+  };
+
+  const browser = {
+    io() {
+      return {
+        on(event, handler) {
+          listeners.set(event, handler);
+        },
+        timeout() {
+          return this;
+        },
+        async emitWithAck(event, payload) {
+          assert.equal(event, "ticket:join");
+          assert.equal(payload.ticketId, 42);
+          return { ok: true };
+        },
+      };
+    },
+
+    async fetch(url, options) {
+      requests.push(url);
+
+      assert.equal(options.credentials, "same-origin");
+
+      return {
+        ok: true,
+        async json() {
+          if (url.endsWith("/comments")) {
+            return [{
+              id: 1,
+              ticketId: 42,
+              authorId: 7,
+              content: "<img src=x onerror=alert(1)>",
+              createdAt: "2026-11-28T12:00:00.000Z",
+            }];
+          }
+
+          return { id: 42, status: "RESOLU" };
+        },
+      };
+    },
+  };
+
+  runInNewContext(asset.text, {
+    window: browser,
+    document,
+  });
+
+  await listeners.get("connect")();
+
+  assert.equal(statusBadge.textContent, "Statut : RESOLU");
+  assert.equal(statusForm.hidden, true);
+  assert.equal(commentForm.hidden, false);
+
+  assert.deepEqual(
+    requests,
+    [
+      "/api/tickets/42",
+      "/api/tickets/42/comments",
+    ]
+  );
+
+  assert.equal(commentsContainer.children.length, 1);
+
+  const article = commentsContainer.children[0];
+  assert.equal(
+    article.children[1].textContent,
+    "<img src=x onerror=alert(1)>"
+  );
+
+  await listeners.get("ticket:commented")({ ticketId: 42 });
+
+  assert.equal(
+    requests.filter((url) => url.endsWith("/comments")).length,
+    2
+  );
+});
