@@ -125,8 +125,41 @@ router.get("/:id", async (req, res) => {
     throw new HttpError(404, "Ticket introuvable");
   }
 
-  res.json(ticket);
+  const comments = await listTicketComments(req.user, id);
+
+  res.json({ ...ticket, comments });
 });
+
+async function notifyStatusChange(req, ticket) {
+  try {
+    await notifyTicketSubscribers(
+      req.app.get("realtime"),
+      ticket.id,
+      "ticket:status-changed",
+      {
+        ticketId: ticket.id,
+        status: ticket.status,
+      }
+    );
+  } catch {
+    console.error("Notification de statut indisponible");
+  }
+}
+
+async function updateTicketAssignment(req, ticketId, technicianId) {
+  const ticket = await assignTicket(
+    req.user,
+    ticketId,
+    technicianId
+  );
+
+  // La prise en charge par un TECH change aussi le statut.
+  if (req.user.role === "TECH" && ticket.status === "EN_COURS") {
+    await notifyStatusChange(req, ticket);
+  }
+
+  return ticket;
+}
 
 router.patch("/:id/assignment", async (req, res) => {
   const id = parseTicketId(req.params.id);
@@ -136,8 +169,8 @@ router.patch("/:id/assignment", async (req, res) => {
     throw new HttpError(400, "Données invalides");
   }
 
-  const ticket = await assignTicket(
-    req.user,
+  const ticket = await updateTicketAssignment(
+    req,
     id,
     parsed.data.technicianId
   );
@@ -163,19 +196,41 @@ router.patch("/:id/status", async (req, res) => {
     parsed.data.status
   );
 
-  try {
-    await notifyTicketSubscribers(
-      req.app.get("realtime"),
-      id,
-      "ticket:status-changed",
-      {
-        ticketId: ticket.id,
-        status: ticket.status,
-      }
-    );
-  } catch {
-    console.error("Notification de statut indisponible");
+  await notifyStatusChange(req, ticket);
+
+  res.json(ticket);
+});
+
+const updateTicketSchema = z.union([
+  statusSchema,
+  assignmentSchema,
+]);
+
+router.patch("/:id", async (req, res) => {
+  const id = parseTicketId(req.params.id);
+  const parsed = updateTicketSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    throw new HttpError(400, "Données invalides");
   }
+
+  if ("status" in parsed.data) {
+    const ticket = await changeTicketStatus(
+      req.user,
+      id,
+      parsed.data.status
+    );
+
+    await notifyStatusChange(req, ticket);
+
+    return res.json(ticket);
+  }
+
+  const ticket = await updateTicketAssignment(
+    req,
+    id,
+    parsed.data.technicianId
+  );
 
   res.json(ticket);
 });

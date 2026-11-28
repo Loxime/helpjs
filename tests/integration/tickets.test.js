@@ -1973,3 +1973,175 @@ test("Le tableau de bord affiche le compteur de commentaires", async () => {
     assert.match(unassignedRow, /<td>\s*0\s*<\/td>/);
   });
 });
+
+function patchTicketAs(user, ticketId, body) {
+  const call = request(app)
+    .patch(`/api/tickets/${ticketId}`)
+    .set("Sec-Fetch-Site", "same-origin")
+    .send(body);
+
+  return user
+    ? call.set("Cookie", `token=${signToken(user)}`)
+    : call;
+}
+
+test("Contrat API : GET détail inclut les commentaires", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const first = await prisma.comment.create({
+      data: {
+        ticketId: ownAssigned.id,
+        authorId: owner.id,
+        content: "Premier commentaire",
+      },
+    });
+
+    const second = await prisma.comment.create({
+      data: {
+        ticketId: ownAssigned.id,
+        authorId: owner.id,
+        content: "Deuxième commentaire",
+      },
+    });
+
+    const response = await getTicketAs(owner, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.id, ownAssigned.id);
+    assert.ok(Array.isArray(response.body.comments));
+    assert.deepEqual(
+      response.body.comments.map((comment) => comment.id),
+      [first.id, second.id]
+    );
+    assert.equal(response.body.comments[0].content, "Premier commentaire");
+    assert.equal("passwordHash" in response.body, false);
+  });
+});
+
+test("Contrat API : PATCH permet au TECH de prendre un ticket", async () => {
+  await withFixture(async ({ tech, ownUnassigned }) => {
+    const response = await patchTicketAs(
+      tech,
+      ownUnassigned.id,
+      { technicianId: tech.id }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.technicianId, tech.id);
+    assert.equal(response.body.status, "EN_COURS");
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownUnassigned.id },
+    });
+
+    assert.equal(stored.status, "EN_COURS");
+  });
+});
+
+test("Contrat API : PATCH permet une affectation ADMIN", async () => {
+  await withFixture(async ({ admin, tech, ownUnassigned }) => {
+    const response = await patchTicketAs(
+      admin,
+      ownUnassigned.id,
+      { technicianId: tech.id }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.technicianId, tech.id);
+    assert.equal(response.body.status, "OUVERT");
+  });
+});
+
+test("Contrat API : PATCH permet un changement de statut", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    const response = await patchTicketAs(
+      tech,
+      ownAssigned.id,
+      { status: "EN_COURS" }
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, "EN_COURS");
+
+    const stored = await prisma.ticket.findUnique({
+      where: { id: ownAssigned.id },
+    });
+
+    assert.equal(stored.status, "EN_COURS");
+  });
+});
+
+test("Contrat API : PATCH protège les permissions USER", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    const assignment = await patchTicketAs(
+      owner,
+      ownAssigned.id,
+      { technicianId: tech.id }
+    );
+
+    const status = await patchTicketAs(
+      owner,
+      ownAssigned.id,
+      { status: "EN_COURS" }
+    );
+
+    assert.equal(assignment.status, 403);
+    assert.equal(status.status, 403);
+  });
+});
+
+test("Contrat API : PATCH refuse les données ambiguës", async () => {
+  await withFixture(async ({ admin, tech, ownAssigned }) => {
+    for (const body of [
+      {},
+      { status: "INVALIDE" },
+      { technicianId: "1" },
+      { status: "EN_COURS", technicianId: tech.id },
+      { status: "EN_COURS", unexpected: true },
+    ]) {
+      const response = await patchTicketAs(
+        admin,
+        ownAssigned.id,
+        body
+      );
+
+      assert.equal(response.status, 400);
+    }
+
+    for (const id of ["0", "abc", "2147483648"]) {
+      const response = await patchTicketAs(
+        admin,
+        id,
+        { status: "EN_COURS" }
+      );
+
+      assert.equal(response.status, 400);
+    }
+  });
+});
+
+test("Contrat API : PATCH refuse un ticket fermé", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "FERME" },
+    });
+
+    const response = await patchTicketAs(
+      admin,
+      ownAssigned.id,
+      { status: "RESOLU" }
+    );
+
+    assert.equal(response.status, 409);
+  });
+});
+
+test("Contrat API : PATCH nécessite une authentification", async () => {
+  const response = await patchTicketAs(
+    null,
+    1,
+    { status: "EN_COURS" }
+  );
+
+  assert.equal(response.status, 401);
+});
