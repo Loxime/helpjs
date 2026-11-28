@@ -255,3 +255,195 @@ test("Socket réel : compte anonymisé refusé", async () => {
     );
   });
 });
+
+async function withTicket(author, callback) {
+  const ticket = await prisma.ticket.create({
+    data: {
+      title: `Incident Socket ${randomUUID()}`,
+      description: "Ticket de test des salons Socket.IO",
+      authorId: author.id,
+    },
+  });
+
+  try {
+    await callback(ticket);
+  } finally {
+    await prisma.ticket.delete({
+      where: { id: ticket.id },
+    });
+  }
+}
+
+async function joinTicket(client, ticketId) {
+  return client.timeout(1500).emitWithAck(
+    "ticket:join",
+    { ticketId }
+  );
+}
+
+test("Socket : USER rejoint uniquement son salon personnel", async () => {
+  await withUser(async (user) => {
+    const client = clientFor(signToken(user));
+
+    try {
+      await connect(client);
+
+      const socket = io.sockets.sockets.get(client.id);
+
+      assert.ok(socket.rooms.has(`user:${user.id}`));
+      assert.equal(socket.rooms.has("staff"), false);
+    } finally {
+      client.disconnect();
+    }
+  });
+});
+
+test("Socket : TECH et ADMIN rejoignent le salon staff", async () => {
+  for (const role of ["TECH", "ADMIN"]) {
+    await withUser(async (user) => {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { role },
+      });
+
+      const client = clientFor(signToken({
+        ...user,
+        role,
+      }));
+
+      try {
+        await connect(client);
+
+        const socket = io.sockets.sockets.get(client.id);
+
+        assert.ok(socket.rooms.has("staff"));
+        assert.ok(socket.rooms.has(`user:${user.id}`));
+      } finally {
+        client.disconnect();
+      }
+    });
+  }
+});
+
+test("Socket : USER peut rejoindre le salon de son ticket", async () => {
+  await withUser(async (user) => {
+    await withTicket(user, async (ticket) => {
+      const client = clientFor(signToken(user));
+
+      try {
+        await connect(client);
+
+        assert.deepEqual(
+          await joinTicket(client, ticket.id),
+          { ok: true }
+        );
+
+        const socket = io.sockets.sockets.get(client.id);
+
+        assert.ok(socket.rooms.has(`ticket:${ticket.id}`));
+      } finally {
+        client.disconnect();
+      }
+    });
+  });
+});
+
+test("Socket : USER ne rejoint pas le ticket d'autrui même avec un rôle JWT falsifié", async () => {
+  await withUser(async (owner) => {
+    await withUser(async (other) => {
+      await withTicket(other, async (ticket) => {
+        const client = clientFor(signToken({
+          ...owner,
+          role: "ADMIN",
+        }));
+
+        try {
+          await connect(client);
+
+          assert.deepEqual(
+            await joinTicket(client, ticket.id),
+            { ok: false, error: "Ticket introuvable" }
+          );
+
+          const socket = io.sockets.sockets.get(client.id);
+
+          assert.equal(
+            socket.rooms.has(`ticket:${ticket.id}`),
+            false
+          );
+        } finally {
+          client.disconnect();
+        }
+      });
+    });
+  });
+});
+
+test("Socket : TECH et ADMIN peuvent rejoindre un ticket d'autrui", async () => {
+  await withUser(async (owner) => {
+    await withTicket(owner, async (ticket) => {
+      for (const role of ["TECH", "ADMIN"]) {
+        await withUser(async (staff) => {
+          await prisma.user.update({
+            where: { id: staff.id },
+            data: { role },
+          });
+
+          const client = clientFor(signToken({
+            ...staff,
+            role,
+          }));
+
+          try {
+            await connect(client);
+
+            assert.deepEqual(
+              await joinTicket(client, ticket.id),
+              { ok: true }
+            );
+
+            const socket = io.sockets.sockets.get(client.id);
+
+            assert.ok(socket.rooms.has(`ticket:${ticket.id}`));
+          } finally {
+            client.disconnect();
+          }
+        });
+      }
+    });
+  });
+});
+
+test("Socket : refuse les identifiants invalides et les tickets inexistants", async () => {
+  await withUser(async (user) => {
+    const client = clientFor(signToken(user));
+
+    try {
+      await connect(client);
+
+      for (const ticketId of [
+        "12",
+        -1,
+        0,
+        1.5,
+        null,
+      ]) {
+        const result = await joinTicket(client, ticketId);
+
+        assert.deepEqual(result, {
+          ok: false,
+          error: "Données invalides",
+        });
+      }
+
+      const missing = await joinTicket(client, 2147483647);
+
+      assert.deepEqual(missing, {
+        ok: false,
+        error: "Ticket introuvable",
+      });
+    } finally {
+      client.disconnect();
+    }
+  });
+});
