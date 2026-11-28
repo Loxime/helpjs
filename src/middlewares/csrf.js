@@ -37,6 +37,11 @@ function allowedOrigins() {
   ];
 }
 
+export function isAllowedOrigin(origin) {
+  return typeof origin === "string"
+    && allowedOrigins().includes(origin);
+}
+
 export function requireSameOrigin(req, res, next) {
   if (safeMethods.has(req.method)) {
     return next();
