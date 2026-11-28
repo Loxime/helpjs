@@ -1,201 +1,186 @@
 # Documentation technique — Helpjs
 
-## 1. Objectifs
+## 1. Objectif et architecture
 
-Le projet Helpjs repose sur quatre principes :
+Helpjs est une application de gestion de tickets avec interface EJS, API JSON et communication temps réel.
 
-1. Versionner les évolutions avec Git.
-2. Isoler et reproduire l'environnement avec Docker.
-3. Organiser le code selon les principes de responsabilité unique et de Clean Architecture.
-4. Développer les fonctionnalités par une approche TDD (*Test-Driven Development*).
+La séparation des responsabilités suit ce parcours :
 
-L'objectif est de construire une application lisible, maintenable, testable et dont les décisions techniques peuvent être expliquées.
+Navigateur → Express → middlewares → routes → services → Prisma → SQLite
 
-## 2. Gestion des versions — Git
+Les routes gèrent le contrat HTTP. Les services portent les règles métier. Prisma assure la persistance.
 
-Git est utilisé pour suivre l'évolution du projet, conserver son historique et revenir à un état antérieur si nécessaire.
+## 2. Organisation
 
-La branche `main` contient l'état de référence du projet.
+| Emplacement | Responsabilité |
+|---|---|
+| `src/app.js` | Configuration Express et montage des routes |
+| `src/server.js` | Démarrage HTTP et Socket.IO |
+| `src/routes/` | Endpoints JSON et pages |
+| `src/services/` | Authentification et opérations métier |
+| `src/middlewares/` | Authentification, CSRF et erreurs |
+| `src/realtime/` | Connexions et notifications Socket.IO |
+| `src/views/` | Interfaces EJS |
+| `src/public/` | Styles et scripts navigateur |
+| `prisma/` | Schéma, migrations et seed |
+| `tests/` | Vérifications unitaires et intégration |
 
-Les modifications sont regroupées en commits cohérents :
+Les modèles Prisma sont `User`, `Ticket`, `Comment` et `TicketEvent`.
 
-- `chore` : configuration, dépendances et infrastructure.
-- `feat` : nouvelle fonctionnalité.
-- `fix` : correction d'un défaut.
-- `test` : ajout ou évolution des tests.
-- `docs` : documentation.
-- `refactor` : réorganisation sans changement de comportement.
+## 3. Authentification
 
-Chaque étape doit être vérifiée avant d'être intégrée.
+Les utilisateurs disposent de trois rôles :
 
-## 3. Environnement — Docker
+- `USER` : création et suivi de ses tickets
+- `TECH` : consultation, prise en charge et traitement
+- `ADMIN` : droits techniques et administration des comptes
 
-Docker permet d'exécuter les services dans un environnement isolé et reproductible, indépendamment des installations locales des développeurs.
+Les mots de passe sont hachés avec bcrypt.
 
-Docker Compose définit les services, les volumes et les paramètres d'exécution.
+Le JWT est transmis dans un cookie httpOnly. La validation d'un jeton ne suffit pas : l'utilisateur est recherché dans SQLite pour vérifier son existence, son état et son rôle actuel.
 
-### Organisation retenue
+Les utilisateurs désactivés ou anonymisés ne peuvent plus s'authentifier.
 
-- Un conteneur applicatif Node.js 24.
-- Un volume dédié aux dépendances `node_modules`.
-- Un montage du code source pour le développement.
-- Une base SQLite persistante à configurer avec Prisma.
+## 4. Règles métier
 
-SQLite étant une base embarquée, aucun conteneur de base de données distinct n'est nécessaire.
-
-Les fichiers `Dockerfile`, `compose.yaml` et `.dockerignore` sont versionnés.
-
-## 4. Architecture applicative
-
-L'organisation reprend les conventions du projet HesiasShortener fourni en cours.
-
-### Structure cible
+Le cycle de vie d'un ticket est :
 
 ```text
-src/
-├── app.js
-├── server.js
-├── db.js
-├── socket.js
-├── HttpError.js
-├── routes/
-├── services/
-├── middlewares/
-└── schemas/
-
-prisma/
-public/
-views/
-tests/
+OUVERT → EN_COURS → RESOLU → FERME
+                       |
+                       +→ OUVERT (réouverture par l'auteur)
 ```
 
-### Répartition des responsabilités
+Un technicien peut prendre un ticket ouvert non assigné. Cette opération affecte le ticket et le passe à `EN_COURS`.
 
-| Composant | Responsabilité |
-|---|---|
-| `app.js` | Configurer Express et ses routes |
-| `server.js` | Démarrer le serveur HTTP |
-| `routes/` | Recevoir les requêtes et produire les réponses |
-| `services/` | Appliquer les règles métier et orchestrer les opérations |
-| `middlewares/` | Traiter les préoccupations HTTP transversales |
-| `schemas/` | Définir les validations Zod |
-| `db.js` | Centraliser l'accès au client Prisma |
-| `socket.js` | Organiser les échanges temps réel |
-| `views/` | Produire les interfaces EJS |
-| `tests/` | Vérifier les comportements attendus |
+Un ticket déjà attribué ne peut pas être repris par un autre technicien sans intervention administrative.
 
-### Clean Architecture pragmatique
+Un ticket fermé n'accepte plus de commentaire ni de changement de statut.
 
-Nous appliquons la séparation des responsabilités sans imposer de couches supplémentaires inutiles.
+Les règles sont appliquées côté serveur ; masquer un bouton dans EJS ne constitue jamais une autorisation.
 
-Le parcours habituel d'une requête est :
-
-**Requête HTTP → middleware → route → service → Prisma → SQLite**
-
-Les règles métier doivent rester indépendantes du rendu EJS et, autant que possible, des objets HTTP Express.
-
-Un service doit posséder une responsabilité clairement identifiable. Les services seront organisés autour des besoins métier réels et non découpés artificiellement.
-
-### Contrats et interfaces testables
-
-JavaScript ne fournit pas d'interfaces natives comparables à celles de TypeScript.
-
-Nous privilégierons donc :
-
-- Des fonctions aux entrées et sorties clairement définies.
-- Des dépendances injectables lorsqu'elles facilitent effectivement les tests.
-- Des doublures de test pour isoler certains composants.
-- Des tests d'intégration pour vérifier le comportement réel d'Express et de Prisma.
-- Des interfaces EJS pour contrôler manuellement les parcours utilisateurs.
-
-L'introduction de nouvelles abstractions devra rester justifiée par un besoin concret.
-
-## 5. Développement piloté par les tests — TDD
-
-Le développement suit le cycle **Red → Green → Refactor**.
-
-### Red — Définir le comportement
-
-Écrire un test décrivant une règle ou un résultat attendu avant son implémentation.
-
-Le test doit échouer pour la raison attendue.
-
-### Green — Implémenter
-
-Écrire le code minimum nécessaire pour satisfaire le test.
-
-### Refactor — Améliorer
-
-Améliorer la lisibilité et l'organisation sans modifier le comportement validé.
-
-Relancer les tests après chaque changement.
-
-### Outils de référence
-
-- `node:test` : exécution des tests.
-- `node:assert/strict` : vérification des résultats.
-- Supertest : tests HTTP de l'application Express.
-
-### Priorités de tests
-
-Les vérifications porteront notamment sur :
-
-- L'authentification et les autorisations.
-- La création et la consultation des tickets.
-- Les transitions autorisées entre statuts.
-- Les restrictions d'accès aux tickets.
-- La validation des données entrantes.
-- Les réponses et codes HTTP.
-- Les échanges Socket.IO et leurs permissions.
-
-Chaque fonctionnalité doit satisfaire ses tests avant d'être considérée comme terminée.
-
-## 6. Sécurité des échanges
-
-La sécurité est intégrée dès la conception, sur les pages, l'API JSON et les connexions temps réel.
+## 5. API JSON
 
 ### Authentification
 
-- Mots de passe hachés, jamais stockés en clair.
-- JWT transmis dans un cookie `httpOnly`.
-- Vérification de l'authentification côté serveur.
-- Protection des routes contre les tentatives répétées de connexion.
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
 
-### Autorisations
+### Tickets
 
-Les rôles `USER`, `TECH` et `ADMIN` disposent de permissions différentes.
+- `GET /api/tickets`
+- `POST /api/tickets`
+- `GET /api/tickets/:id`
+- `PATCH /api/tickets/:id`
+- `PATCH /api/tickets/:id/status`
+- `PATCH /api/tickets/:id/assignment`
+- `GET /api/tickets/:id/comments`
+- `POST /api/tickets/:id/comments`
+- `GET /api/tickets/:id/history`
 
-Ces permissions doivent être contrôlées côté serveur, indépendamment des éléments visibles dans l'interface.
+Les routes PATCH spécialisées sont conservées pour les interfaces existantes. La route PATCH générale respecte également le contrat de l'examen.
 
-Les accès aux tickets et les transitions de statut doivent respecter les règles métier.
+Les erreurs API utilisent des codes HTTP adaptés et un corps JSON.
 
-### Validation
+### Administration
 
-Zod valide les données provenant des requêtes et les données reçues via Socket.IO lorsque nécessaire.
+- `GET /api/admin/users`
+- `PATCH /api/admin/users/:id/role`
+- `DELETE /api/admin/users/:id`
 
-Les messages d'erreur ne doivent pas divulguer de secrets ni de détails internes sensibles.
+L'accès est réservé aux administrateurs actifs.
 
-### Protection des communications
+La suppression administrative est logique : le compte est désactivé et anonymisé, tandis que les relations nécessaires à l'historique restent conservées.
 
-- HTTPS sera requis pour une exposition en production.
-- Les cookies devront être configurés avec des attributs de sécurité adaptés.
-- Les actions authentifiées par cookie devront être protégées contre les attaques CSRF.
-- Chaque connexion Socket.IO et chaque accès à une ressource devront respecter les permissions applicables.
+## 6. Temps réel
 
-## 7. Critères de qualité
+Socket.IO permet :
 
-Une fonctionnalité est considérée comme prête lorsque :
+- La réception des nouveaux tickets par les techniciens et administrateurs
+- L'actualisation des statuts
+- L'affichage des nouveaux commentaires
+- La révocation des connexions après une modification sensible du compte
 
-- Son comportement répond au besoin défini.
-- Les règles métier sont vérifiées côté serveur.
-- Les entrées sont validées.
-- Les erreurs sont correctement traitées.
-- Les tests correspondants réussissent.
-- Le code reste compréhensible sans duplication inutile.
-- Les choix techniques peuvent être expliqués.
+Les connexions Socket.IO sont authentifiées et les autorisations sont vérifiées côté serveur.
 
-## 8. Évolution des décisions
+Les salons et leurs événements sont gérés dans `src/realtime/`.
 
-Ce document sera actualisé à mesure que les éléments architecturaux seront réellement implémentés et validés.
+## 7. Persistance et intégrité
 
-Les fonctionnalités, les scripts automatisés et les mécanismes de sécurité décrits comme des objectifs ne sont pas considérés comme opérationnels tant qu'ils n'ont pas été développés et vérifiés.
+Prisma 7 utilise SQLite avec l'adaptateur Better SQLite3.
+
+Les migrations sont versionnées dans `prisma/migrations/`.
+
+Les opérations sensibles sur les tickets utilisent des transactions et des vérifications conditionnelles pour empêcher certaines modifications concurrentes.
+
+L'historique des changements est enregistré avec `TicketEvent`.
+
+### Limites identifiées
+
+La vérification des tickets assignés avant suppression ou rétrogradation d'un technicien doit encore être examinée face à des affectations concurrentes.
+
+L'anonymisation d'un utilisateur ne retire pas automatiquement les éventuelles données personnelles présentes dans le texte libre des tickets et commentaires.
+
+Ces deux questions font partie de la revue de sécurité finale.
+
+## 8. Données de démonstration
+
+Le fichier `prisma/seed.js` initialise trois comptes, quatre tickets et six commentaires.
+
+Il utilise une base distincte nommée `helpjs.demo.db` et nécessite une confirmation explicite.
+
+Le seed est conçu pour être idempotent. Il refuse l'exécution en production et les bases applicatives ou de tests.
+
+Les instructions de lancement figurent dans `README.md`.
+
+## 9. Tests et qualité
+
+La suite utilise `node:test`, `assert`, Supertest, Socket.IO Client et Prisma.
+
+Elle couvre notamment :
+
+- Authentification, cookies et rôles
+- Validation des entrées et erreurs HTTP
+- Création, affectation et transitions des tickets
+- Commentaires, historique et filtres
+- Administration et anonymisation
+- Connexions Socket.IO et notifications
+- Interface EJS
+- Idempotence et sécurité du seed
+
+Exécution :
+
+```bash
+make test
+docker compose run --rm app npm audit
+```
+
+La base de tests est distincte de la base de démonstration.
+
+## 10. Vérifications avant livraison
+
+- Lancer les tests et contrôler les vulnérabilités
+- Vérifier les migrations sur une base propre
+- Démarrer l'application via Docker
+- Tester les trois comptes de démonstration
+- Valider manuellement le parcours complet d'un ticket
+- Vérifier les échanges temps réel entre deux navigateurs
+- Contrôler l'absence de secrets et de bases SQLite dans Git
+- Vérifier le README sur une installation neuve
+
+## 11. Décisions techniques
+
+**Express 5** : organisation des routes HTTP et des middlewares.
+
+**EJS** : rendu HTML côté serveur avec JavaScript navigateur ciblé.
+
+**Prisma / SQLite** : persistance simple sans service de base de données supplémentaire.
+
+**JWT / bcrypt** : authentification par jeton et stockage sécurisé des mots de passe.
+
+**Zod** : validation des entrées à la frontière HTTP.
+
+**Socket.IO** : communication bidirectionnelle et notifications sans rechargement.
+
+**Tests natifs Node.js** : vérification automatisée intégrée à l'écosystème Node.
