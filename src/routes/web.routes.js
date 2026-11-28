@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 
 import { requireAuth } from "../middlewares/auth.js";
 import {
@@ -13,12 +14,30 @@ import { HttpError } from "../HttpError.js";
 
 export const router = Router();
 
+const dashboardQuerySchema = z.strictObject({
+  status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"])
+    .or(z.literal(""))
+    .optional(),
+});
+
 router.get("/tickets", requireAuth, async (req, res) => {
-  const tickets = await listVisibleTickets(req.user);
+  const parsed = dashboardQuerySchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    throw new HttpError(400, "Filtre invalide");
+  }
+
+  const selectedStatus = parsed.data.status ?? "";
+
+  const tickets = await listVisibleTickets(
+    req.user,
+    selectedStatus || undefined
+  );
 
   res.render("tickets", {
     user: req.user,
     tickets,
+    selectedStatus,
   });
 });
 

@@ -931,3 +931,74 @@ test("TECH ne peut prendre en charge un ticket qui n'est plus ouvert", async () 
     }
   });
 });
+
+test("TECH peut filtrer ses tickets sur le tableau de bord", async () => {
+  await withFixture(async ({
+    tech,
+    ownAssigned,
+    ownUnassigned,
+    otherAssigned,
+  }) => {
+    await prisma.ticket.updateMany({
+      where: { id: { in: [ownAssigned.id, otherAssigned.id] } },
+      data: { status: "RESOLU" },
+    });
+
+    const response = await getDashboard(tech)
+      .query({ status: "RESOLU" });
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /Tickets à traiter/);
+    assert.match(response.text, /id="ticket-status-filter"/);
+    assert.match(response.text, /value="RESOLU" selected/);
+
+    assert.ok(response.text.includes(ownAssigned.title));
+    assert.ok(response.text.includes(otherAssigned.title));
+    assert.ok(!response.text.includes(ownUnassigned.title));
+  });
+});
+
+test("USER conserve ses permissions et peut afficher tous ses tickets", async () => {
+  await withFixture(async ({
+    owner,
+    ownAssigned,
+    ownUnassigned,
+    otherAssigned,
+  }) => {
+    await prisma.ticket.updateMany({
+      where: { id: { in: [ownAssigned.id, otherAssigned.id] } },
+      data: { status: "RESOLU" },
+    });
+
+    const filtered = await getDashboard(owner)
+      .query({ status: "RESOLU" });
+
+    assert.equal(filtered.status, 200);
+    assert.ok(filtered.text.includes(ownAssigned.title));
+    assert.ok(!filtered.text.includes(ownUnassigned.title));
+    assert.ok(!filtered.text.includes(otherAssigned.title));
+
+    const all = await getDashboard(owner)
+      .query({ status: "" });
+
+    assert.equal(all.status, 200);
+    assert.ok(all.text.includes(ownAssigned.title));
+    assert.ok(all.text.includes(ownUnassigned.title));
+    assert.ok(!all.text.includes(otherAssigned.title));
+    assert.match(all.text, /value="" selected/);
+  });
+});
+
+test("Le tableau de bord refuse les filtres invalides", async () => {
+  await withFixture(async ({ owner }) => {
+    for (const query of [
+      { status: "INVALIDE" },
+      { status: "ouvert" },
+      { status: ["OUVERT", "FERME"] },
+      { unexpected: "value" },
+    ]) {
+      const response = await getDashboard(owner).query(query);
+      assert.equal(response.status, 400);
+    }
+  });
+});

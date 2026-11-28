@@ -25,7 +25,7 @@
       <%= user.role === "ADMIN"
         ? "Tous les tickets"
         : user.role === "TECH"
-          ? "Tickets assignés"
+          ? "Tickets à traiter"
           : "Mes tickets" %>
     </h1>
 
@@ -35,6 +35,28 @@
     </p>
 
     <div class="dashboard-actions">
+      <form action="/tickets" method="get" class="filter-form">
+        <label for="ticket-status-filter">Filtrer par statut</label>
+
+        <select id="ticket-status-filter" name="status">
+          <option value="" <%= selectedStatus === "" ? "selected" : "" %>>
+            Tous les statuts
+          </option>
+          <% for (const status of ["OUVERT", "EN_COURS", "RESOLU", "FERME"]) { %>
+            <option value="<%= status %>" <%= selectedStatus === status ? "selected" : "" %>>
+              <%= ({
+                OUVERT: "Ouvert",
+                EN_COURS: "En cours",
+                RESOLU: "Résolu",
+                FERME: "Fermé"
+              })[status] %>
+            </option>
+          <% } %>
+        </select>
+
+        <button type="submit">Filtrer</button>
+      </form>
+
       <a class="create-ticket-link" href="/tickets/new">
         + Nouveau ticket
       </a>
