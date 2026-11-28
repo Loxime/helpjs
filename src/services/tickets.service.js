@@ -41,18 +41,28 @@ export async function listVisibleTickets(user, status = undefined) {
       ...visibleTicketsFilter(user),
       ...(status === undefined ? {} : { status }),
     },
-    select: ticketSelect,
+    select: {
+      ...ticketSelect,
+      _count: {
+        select: { comments: true },
+      },
+    },
     orderBy: [
       { createdAt: "desc" },
       { id: "desc" },
     ],
   });
 
+  const ticketsWithCounts = tickets.map(({ _count, ...ticket }) => ({
+    ...ticket,
+    commentCount: _count.comments,
+  }));
+
   if (user.role !== "TECH") {
-    return tickets;
+    return ticketsWithCounts;
   }
 
-  return tickets.sort((left, right) => {
+  return ticketsWithCounts.sort((left, right) => {
     const assignmentDifference =
       Number(right.technicianId === null) -
       Number(left.technicianId === null);

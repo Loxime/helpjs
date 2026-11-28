@@ -1826,3 +1826,150 @@ test("GET /api/tickets refuse les filtres invalides", async () => {
     }
   });
 });
+
+test("La liste des tickets contient le nombre de commentaires", async () => {
+  await withFixture(async ({
+    owner,
+    other,
+    tech,
+    admin,
+    ownAssigned,
+    ownUnassigned,
+    otherUnassigned,
+  }) => {
+    await prisma.comment.createMany({
+      data: [
+        {
+          ticketId: ownAssigned.id,
+          authorId: owner.id,
+          content: "Premier commentaire",
+        },
+        {
+          ticketId: ownAssigned.id,
+          authorId: tech.id,
+          content: "Deuxième commentaire",
+        },
+        {
+          ticketId: otherUnassigned.id,
+          authorId: other.id,
+          content: "Troisième commentaire",
+        },
+      ],
+    });
+
+    const response = await getTickets(admin);
+
+    assert.equal(response.status, 200);
+
+    const tickets = new Map(
+      response.body.map((ticket) => [ticket.id, ticket])
+    );
+
+    assert.equal(tickets.get(ownAssigned.id).commentCount, 2);
+    assert.equal(tickets.get(ownUnassigned.id).commentCount, 0);
+    assert.equal(tickets.get(otherUnassigned.id).commentCount, 1);
+
+    assert.ok(
+      response.body.every(
+        (ticket) =>
+          Number.isInteger(ticket.commentCount) &&
+          ticket.commentCount >= 0 &&
+          !("_count" in ticket)
+      )
+    );
+  });
+});
+
+test("Le compteur respecte les permissions et le filtre par statut", async () => {
+  await withFixture(async ({
+    owner,
+    other,
+    ownAssigned,
+    otherAssigned,
+  }) => {
+    await prisma.ticket.updateMany({
+      where: {
+        id: { in: [ownAssigned.id, otherAssigned.id] },
+      },
+      data: { status: "RESOLU" },
+    });
+
+    await prisma.comment.createMany({
+      data: [
+        {
+          ticketId: ownAssigned.id,
+          authorId: owner.id,
+          content: "Commentaire autorisé",
+        },
+        {
+          ticketId: otherAssigned.id,
+          authorId: other.id,
+          content: "Commentaire non accessible",
+        },
+      ],
+    });
+
+    const response = await getTickets(owner)
+      .query({ status: "RESOLU" });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      response.body.map((ticket) => ticket.id),
+      [ownAssigned.id]
+    );
+    assert.equal(response.body[0].commentCount, 1);
+  });
+});
+
+test("Le tableau de bord affiche le compteur de commentaires", async () => {
+  await withFixture(async ({
+    owner,
+    tech,
+    ownAssigned,
+    ownUnassigned,
+  }) => {
+    await prisma.comment.createMany({
+      data: [
+        {
+          ticketId: ownAssigned.id,
+          authorId: owner.id,
+          content: "Commentaire 1",
+        },
+        {
+          ticketId: ownAssigned.id,
+          authorId: tech.id,
+          content: "Commentaire 2",
+        },
+      ],
+    });
+
+    const token = signToken({
+      id: owner.id,
+      email: owner.email,
+      role: owner.role,
+    });
+
+    const response = await request(app)
+      .get("/tickets")
+      .set("Cookie", `token=${token}`);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /<th scope="col">Commentaires<\/th>/);
+
+    const rows = response.text.split("<tr>");
+
+    const assignedRow = rows.find((row) =>
+      row.includes(`href="/tickets/${ownAssigned.id}"`)
+    );
+
+    const unassignedRow = rows.find((row) =>
+      row.includes(`href="/tickets/${ownUnassigned.id}"`)
+    );
+
+    assert.ok(assignedRow);
+    assert.ok(unassignedRow);
+
+    assert.match(assignedRow, /<td>\s*2\s*<\/td>/);
+    assert.match(unassignedRow, /<td>\s*0\s*<\/td>/);
+  });
+});

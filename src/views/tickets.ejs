@@ -78,6 +78,7 @@
                 <th scope="col">Ticket</th>
                 <th scope="col">Priorité</th>
                 <th scope="col">Statut</th>
+                <th scope="col">Commentaires</th>
                 <th scope="col">Technicien</th>
                 <th scope="col">Création</th>
               </tr>
@@ -104,6 +105,10 @@
 
                   <td>
                     <span class="badge"><%= ticket.status %></span>
+                  </td>
+
+                  <td>
+                    <%= ticket.commentCount %>
                   </td>
 
                   <td>
