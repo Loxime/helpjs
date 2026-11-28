@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createServer } from "node:http";
 import { app } from "./app.js";
+import { createRealtimeServer } from "./realtime/socket.js";
 
 const port = Number(process.env.PORT ?? 3000);
 
@@ -13,6 +14,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 }
 
 const httpServer = createServer(app);
+createRealtimeServer(httpServer);
 
 httpServer.listen(port, "0.0.0.0", () => {
   console.log(`Serveur démarré : http://localhost:${port}`);
