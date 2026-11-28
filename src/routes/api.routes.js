@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { HttpError } from "../HttpError.js";
+import { notifyTicketSubscribers } from "../realtime/socket.js";
 import { findActiveUserById } from "../services/users.service.js";
 import { requireAuth } from "../middlewares/auth.js";
 import { listTicketHistory } from "../services/history.service.js";
@@ -189,6 +190,17 @@ router.post("/:id/comments", async (req, res) => {
     id,
     parsed.data.content
   );
+
+  try {
+    await notifyTicketSubscribers(
+      req.app.get("realtime"),
+      id,
+      "ticket:commented",
+      comment
+    );
+  } catch {
+    console.error("Notification de commentaire indisponible");
+  }
 
   res.status(201).json(comment);
 });

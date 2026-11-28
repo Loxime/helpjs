@@ -639,3 +639,195 @@ test("Socket : un TECH rétrogradé ne reçoit plus les nouveaux tickets", async
     });
   });
 });
+
+function postCommentAs(user, ticketId, content) {
+  return request(app)
+    .post(`/api/tickets/${ticketId}/comments`)
+    .set("Origin", allowedOrigin)
+    .set("Cookie", `token=${signToken(user)}`)
+    .send({ content });
+}
+
+function waitForComment(client) {
+  return new Promise((resolve, reject) => {
+    function received(comment) {
+      clearTimeout(timer);
+      resolve(comment);
+    }
+
+    const timer = setTimeout(() => {
+      client.off("ticket:commented", received);
+      reject(new Error("Commentaire temps réel non reçu"));
+    }, 1500);
+
+    client.once("ticket:commented", received);
+  });
+}
+
+test("Socket : auteur et TECH reçoivent le nouveau commentaire", async () => {
+  await withUser(async (owner) => {
+    await withUser(async (tech) => {
+      await withUser(async (other) => {
+        await prisma.user.update({
+          where: { id: tech.id },
+          data: { role: "TECH" },
+        });
+
+        await withTicket(owner, async (ticket) => {
+          const ownerClient = clientFor(signToken(owner));
+          const techClient = clientFor(signToken({
+            ...tech,
+            role: "TECH",
+          }));
+          const otherClient = clientFor(signToken(other));
+
+          const unauthorizedEvents = [];
+
+          try {
+            await Promise.all([
+              connect(ownerClient),
+              connect(techClient),
+              connect(otherClient),
+            ]);
+
+            assert.deepEqual(
+              await joinTicket(ownerClient, ticket.id),
+              { ok: true }
+            );
+
+            assert.deepEqual(
+              await joinTicket(techClient, ticket.id),
+              { ok: true }
+            );
+
+            assert.deepEqual(
+              await joinTicket(otherClient, ticket.id),
+              { ok: false, error: "Ticket introuvable" }
+            );
+
+            otherClient.on("ticket:commented", (comment) => {
+              unauthorizedEvents.push(comment);
+            });
+
+            const ownerEvent = waitForComment(ownerClient);
+            const techEvent = waitForComment(techClient);
+
+            const response = await postCommentAs(
+              owner,
+              ticket.id,
+              "Le problème persiste."
+            );
+
+            assert.equal(response.status, 201);
+
+            const [first, second] = await Promise.all([
+              ownerEvent,
+              techEvent,
+            ]);
+
+            for (const comment of [first, second]) {
+              assert.equal(comment.id, response.body.id);
+              assert.equal(comment.ticketId, ticket.id);
+              assert.equal(comment.authorId, owner.id);
+              assert.equal(comment.content, "Le problème persiste.");
+              assert.equal("passwordHash" in comment, false);
+            }
+
+            assert.deepEqual(unauthorizedEvents, []);
+          } finally {
+            ownerClient.disconnect();
+            techClient.disconnect();
+            otherClient.disconnect();
+          }
+        });
+      });
+    });
+  });
+});
+
+test("Socket : un ancien TECH perd son accès aux commentaires", async () => {
+  await withUser(async (owner) => {
+    await withUser(async (tech) => {
+      await prisma.user.update({
+        where: { id: tech.id },
+        data: { role: "TECH" },
+      });
+
+      await withTicket(owner, async (ticket) => {
+        const client = clientFor(signToken({
+          ...tech,
+          role: "TECH",
+        }));
+
+        const received = [];
+
+        try {
+          await connect(client);
+
+          assert.deepEqual(
+            await joinTicket(client, ticket.id),
+            { ok: true }
+          );
+
+          const socketId = client.id;
+
+          client.on("ticket:commented", (comment) => {
+            received.push(comment);
+          });
+
+          await prisma.user.update({
+            where: { id: tech.id },
+            data: { role: "USER" },
+          });
+
+          const response = await postCommentAs(
+            owner,
+            ticket.id,
+            "Nouvelle information"
+          );
+
+          assert.equal(response.status, 201);
+          assert.equal(io.sockets.sockets.has(socketId), false);
+          assert.deepEqual(received, []);
+        } finally {
+          client.disconnect();
+        }
+      });
+    });
+  });
+});
+
+test("Socket : un commentaire invalide ne produit aucun événement", async () => {
+  await withUser(async (owner) => {
+    await withTicket(owner, async (ticket) => {
+      const client = clientFor(signToken(owner));
+      const received = [];
+
+      try {
+        await connect(client);
+
+        assert.deepEqual(
+          await joinTicket(client, ticket.id),
+          { ok: true }
+        );
+
+        client.on("ticket:commented", (comment) => {
+          received.push(comment);
+        });
+
+        const response = await postCommentAs(
+          owner,
+          ticket.id,
+          ""
+        );
+
+        assert.equal(response.status, 400);
+
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.deepEqual(received, []);
+      } finally {
+        client.disconnect();
+      }
+    });
+  });
+});

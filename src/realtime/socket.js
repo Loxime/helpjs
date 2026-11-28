@@ -97,3 +97,39 @@ export function createRealtimeServer(httpServer) {
 
   return io;
 }
+
+export async function notifyTicketSubscribers(
+  io,
+  ticketId,
+  eventName,
+  payload
+) {
+  if (!io) {
+    return;
+  }
+
+  const room = `ticket:${ticketId}`;
+  const sockets = await io.in(room).fetchSockets();
+
+  await Promise.all(sockets.map(async (socket) => {
+    const identity = socket.data.user;
+
+    const user = identity
+      ? await findActiveUserById(identity.id)
+      : null;
+
+    if (!user || user.role !== identity.role) {
+      socket.disconnect(true);
+      return;
+    }
+
+    const ticket = await getVisibleTicketById(user, ticketId);
+
+    if (!ticket) {
+      await socket.leave(room);
+      return;
+    }
+
+    socket.emit(eventName, payload);
+  }));
+}
