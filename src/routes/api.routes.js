@@ -77,8 +77,9 @@ const assignmentSchema = z.strictObject({
   technicianId: z.number().int().positive().max(2147483647).nullable(),
 });
 
-const ticketListQuerySchema = z.strictObject({
+export const ticketListQuerySchema = z.strictObject({
   status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"]).optional(),
+  q: z.string().trim().min(1).max(100).optional(),
 });
 
 router.use(requireAuth);
@@ -92,7 +93,8 @@ router.get("/", async (req, res) => {
 
   const tickets = await listVisibleTickets(
     req.user,
-    parsed.data.status
+    parsed.data.status,
+    parsed.data.q
   );
 
   res.json(tickets);

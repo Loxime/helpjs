@@ -35,12 +35,30 @@ const priorityRank = {
   BASSE: 2,
 };
 
-export async function listVisibleTickets(user, status = undefined) {
+export function buildVisibleTicketsWhere(
+  user,
+  status = undefined,
+  q = undefined
+) {
+  return {
+    ...visibleTicketsFilter(user),
+    ...(status === undefined ? {} : { status }),
+    ...(q === undefined ? {} : {
+      OR: [
+        { title: { contains: q } },
+        { description: { contains: q } },
+      ],
+    }),
+  };
+}
+
+export async function listVisibleTickets(
+  user,
+  status = undefined,
+  q = undefined
+) {
   const tickets = await prisma.ticket.findMany({
-    where: {
-      ...visibleTicketsFilter(user),
-      ...(status === undefined ? {} : { status }),
-    },
+    where: buildVisibleTicketsWhere(user, status, q),
     select: {
       ...ticketSelect,
       _count: {
