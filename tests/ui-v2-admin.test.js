@@ -40,3 +40,29 @@ test("UI V2 : la navigation partage la déconnexion", () => {
   assert.match(sidebar, /document\.querySelector\("#logout-form"\)/);
   assert.match(sidebar, /user\.role === "ADMIN"/);
 });
+
+test("UI V2 : les comptes deviennent des cartes sur mobile", () => {
+  const marker = "/* Administration mobile — cartes utilisateur */";
+  const start = css.indexOf(marker);
+  const end = css.indexOf("/* Création de ticket — UI V2 */", start);
+
+  assert.ok(start !== -1, "Styles mobiles introuvables");
+  assert.ok(end > start, "Section CSS suivante introuvable");
+
+  const mobile = css.slice(start, end);
+
+  assert.match(mobile, /@media \(max-width: 640px\)/);
+  assert.ok(mobile.includes("min-width: 0;"));
+  assert.ok(mobile.includes("grid-template-columns: minmax(0, 1fr) auto;"));
+  assert.ok(mobile.includes("grid-column: 1 / -1;"));
+  assert.ok(mobile.includes(".role-form"));
+  assert.ok(mobile.includes(".delete-user-form"));
+
+  assert.doesNotMatch(mobile, /min-width:\s*700px/);
+
+  // Les sélecteurs utilisés par les scripts restent présents.
+  assert.match(view, /data-user-id=/);
+  assert.match(view, /class="role-form"/);
+  assert.match(view, /class="delete-user-form"/);
+  assert.match(view, /class="badge role-label"/);
+});
