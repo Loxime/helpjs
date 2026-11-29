@@ -5,7 +5,7 @@ import { requireAuth } from "../middlewares/auth.js";
 import {
   getAllowedNextStatuses,
   getVisibleTicketById,
-  listVisibleTickets,
+  listVisibleTicketsPage,
 } from "../services/tickets.service.js";
 import { listTicketComments } from "../services/comments.service.js";
 import { listTicketHistory } from "../services/history.service.js";
@@ -19,6 +19,7 @@ export const dashboardQuerySchema = z.strictObject({
     .or(z.literal(""))
     .optional(),
   q: z.string().trim().max(100).optional(),
+  page: z.string().regex(/^[1-9]\d*$/).max(10).optional(),
 });
 
 router.get("/admin/users", requireAuth, async (req, res) => {
@@ -40,15 +41,19 @@ router.get("/tickets", requireAuth, async (req, res) => {
   const selectedStatus = parsed.data.status ?? "";
   const selectedQuery = parsed.data.q ?? "";
 
-  const tickets = await listVisibleTickets(
-    req.user,
-    selectedStatus || undefined,
-    selectedQuery || undefined
-  );
+  const result = await listVisibleTicketsPage(req.user, {
+    status: selectedStatus || undefined,
+    q: selectedQuery || undefined,
+    page: Number(parsed.data.page ?? "1"),
+    pageSize: 20,
+  });
 
   res.render("tickets", {
     user: req.user,
-    tickets,
+    tickets: result.tickets,
+    total: result.total,
+    page: result.page,
+    totalPages: result.totalPages,
     selectedStatus,
     selectedQuery,
   });

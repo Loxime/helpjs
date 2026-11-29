@@ -13,6 +13,16 @@
   <%- include("partials/sidebar", { user, activePage: "tickets" }) %>
 
   <main>
+    <%
+      const currentPage = typeof page === "number" ? page : 1;
+      const ticketTotal = typeof total === "number"
+        ? total
+        : tickets.length;
+      const pageCount = typeof totalPages === "number"
+        ? totalPages
+        : (ticketTotal > 0 ? 1 : 0);
+    %>
+
     <h1>
       <%= user.role === "ADMIN"
         ? "Tous les tickets"
@@ -22,7 +32,7 @@
     </h1>
 
     <p class="subtitle">
-      <%= tickets.length %> ticket(s) accessibles —
+      <%= ticketTotal %> ticket(s) accessibles —
       <%= user.email %>
     </p>
 
@@ -96,7 +106,24 @@
         ticketFilterParams.set("q", selectedQuery);
       }
 
+      if (currentPage > 1) {
+        ticketFilterParams.set("page", String(currentPage));
+      }
+
       const ticketFilterQuery = ticketFilterParams.toString();
+
+      const paginationHref = (targetPage) => {
+        const params = new URLSearchParams(ticketFilterParams);
+
+        if (targetPage > 1) {
+          params.set("page", String(targetPage));
+        } else {
+          params.delete("page");
+        }
+
+        const query = params.toString();
+        return `/tickets${query ? `?${query}` : ""}`;
+      };
     %>
 
     <section class="panel" aria-label="Liste des tickets">
@@ -167,6 +194,34 @@
         </div>
       <% } %>
     </section>
+
+    <% if (pageCount > 1 && currentPage <= pageCount) { %>
+      <nav class="ticket-pagination"
+           aria-label="Pagination des tickets">
+        <% if (currentPage > 1) { %>
+          <a href="<%= paginationHref(currentPage - 1) %>"
+             rel="prev">
+            ← Précédent
+          </a>
+        <% } %>
+
+        <span>Page <%= currentPage %> sur <%= pageCount %></span>
+
+        <% if (currentPage < pageCount) { %>
+          <a href="<%= paginationHref(currentPage + 1) %>"
+             rel="next">
+            Suivant →
+          </a>
+        <% } %>
+      </nav>
+    <% } else if (ticketTotal > 0 && currentPage > pageCount) { %>
+      <p class="pagination-empty">
+        Page inexistante —
+        <a href="<%= paginationHref(1) %>">
+          Retour à la première page
+        </a>
+      </p>
+    <% } %>
   </main>
 <% if (user.role === "TECH" || user.role === "ADMIN") { %>
   <script src="/socket.io/socket.io.js" defer></script>
