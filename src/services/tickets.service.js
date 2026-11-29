@@ -103,6 +103,117 @@ export async function listVisibleTickets(
   });
 }
 
+const ticketPageSelect = {
+  ...ticketSelect,
+  _count: {
+    select: { comments: true },
+  },
+};
+
+const ticketPageOrder = [
+  { createdAt: "desc" },
+  { id: "desc" },
+];
+
+const technicianPageBuckets = [
+  { technicianId: null, priority: "HAUTE" },
+  { technicianId: null, priority: "NORMALE" },
+  { technicianId: null, priority: "BASSE" },
+  { technicianId: { not: null }, priority: "HAUTE" },
+  { technicianId: { not: null }, priority: "NORMALE" },
+  { technicianId: { not: null }, priority: "BASSE" },
+];
+
+function validateTicketPage(page, pageSize) {
+  if (
+    !Number.isSafeInteger(page)
+    || page < 1
+    || !Number.isSafeInteger(pageSize)
+    || pageSize < 1
+    || pageSize > 100
+    || !Number.isSafeInteger((page - 1) * pageSize)
+  ) {
+    throw new HttpError(400, "Pagination invalide");
+  }
+}
+
+export async function listVisibleTicketsPage(
+  user,
+  { status, q, page = 1, pageSize = 20 } = {},
+  db = prisma
+) {
+  validateTicketPage(page, pageSize);
+
+  const where = buildVisibleTicketsWhere(user, status, q);
+  const offset = (page - 1) * pageSize;
+
+  let total;
+  let tickets = [];
+
+  if (user.role !== "TECH") {
+    total = await db.ticket.count({ where });
+
+    if (offset < total) {
+      tickets = await db.ticket.findMany({
+        where,
+        select: ticketPageSelect,
+        orderBy: ticketPageOrder,
+        skip: offset,
+        take: pageSize,
+      });
+    }
+  } else {
+    const counts = await Promise.all(
+      technicianPageBuckets.map((bucket) =>
+        db.ticket.count({
+          where: { ...where, ...bucket },
+        })
+      )
+    );
+
+    total = counts.reduce((sum, count) => sum + count, 0);
+
+    if (offset < total) {
+      let preceding = 0;
+
+      for (let index = 0; index < technicianPageBuckets.length; index++) {
+        const count = counts[index];
+        const skip = Math.max(0, offset - preceding);
+
+        preceding += count;
+
+        if (skip >= count || tickets.length >= pageSize) {
+          continue;
+        }
+
+        const chunk = await db.ticket.findMany({
+          where: {
+            ...where,
+            ...technicianPageBuckets[index],
+          },
+          select: ticketPageSelect,
+          orderBy: ticketPageOrder,
+          skip,
+          take: Math.min(pageSize - tickets.length, count - skip),
+        });
+
+        tickets.push(...chunk);
+      }
+    }
+  }
+
+  return {
+    tickets: tickets.map(({ _count, ...ticket }) => ({
+      ...ticket,
+      commentCount: _count.comments,
+    })),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
+}
+
 export async function createTicket(user, data) {
   return prisma.ticket.create({
     data: {
