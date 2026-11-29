@@ -9,7 +9,7 @@
       <% if (user.role === "ADMIN") { %>
         <a href="/admin/users" <% if (activePage === "admin") { %>aria-current="page"<% } %>>Administration</a>
       <% } %>
-      <a href="/tickets/new">Créer un ticket</a>
+      <a href="/tickets/new" <% if (activePage === "create") { %>aria-current="page"<% } %>>Créer un ticket</a>
     </nav>
 
     <div class="sidebar-account">
