@@ -48,6 +48,17 @@
 
     <div class="dashboard-actions">
       <form action="/tickets" method="get" class="filter-form">
+        <label for="ticket-query">Rechercher un ticket</label>
+        <input
+          id="ticket-query"
+          class="ticket-search-input"
+          type="search"
+          name="q"
+          value="<%= selectedQuery %>"
+          maxlength="100"
+          placeholder="Titre ou description"
+        >
+
         <label for="ticket-status-filter">Filtrer par statut</label>
 
         <select id="ticket-status-filter" name="status">
@@ -73,6 +84,20 @@
         + Nouveau ticket
       </a>
     </div>
+
+    <%
+      const ticketFilterParams = new URLSearchParams();
+
+      if (selectedStatus) {
+        ticketFilterParams.set("status", selectedStatus);
+      }
+
+      if (selectedQuery) {
+        ticketFilterParams.set("q", selectedQuery);
+      }
+
+      const ticketFilterQuery = ticketFilterParams.toString();
+    %>
 
     <section class="panel" aria-label="Liste des tickets">
       <% if (tickets.length === 0) { %>
@@ -101,7 +126,7 @@
                 <tr>
                   <td>
                     <div class="ticket-title">
-                      <a href="/tickets/<%= ticket.id %><%= selectedStatus ? `?status=${selectedStatus}` : "" %>">
+                      <a href="/tickets/<%= ticket.id %><%= ticketFilterQuery ? `?${ticketFilterQuery}` : "" %>">
                         #<%= ticket.id %> — <%= ticket.title %>
                       </a>
                     </div>

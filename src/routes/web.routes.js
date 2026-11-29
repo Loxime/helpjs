@@ -14,10 +14,11 @@ import { HttpError } from "../HttpError.js";
 
 export const router = Router();
 
-const dashboardQuerySchema = z.strictObject({
+export const dashboardQuerySchema = z.strictObject({
   status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"])
     .or(z.literal(""))
     .optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 router.get("/admin/users", requireAuth, async (req, res) => {
@@ -37,16 +38,19 @@ router.get("/tickets", requireAuth, async (req, res) => {
   }
 
   const selectedStatus = parsed.data.status ?? "";
+  const selectedQuery = parsed.data.q ?? "";
 
   const tickets = await listVisibleTickets(
     req.user,
-    selectedStatus || undefined
+    selectedStatus || undefined,
+    selectedQuery || undefined
   );
 
   res.render("tickets", {
     user: req.user,
     tickets,
     selectedStatus,
+    selectedQuery,
   });
 });
 
