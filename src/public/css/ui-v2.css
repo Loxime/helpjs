@@ -1158,3 +1158,77 @@ button:disabled {
     justify-self: stretch;
   }
 }
+
+
+/* Recherche de tickets — UI V2 */
+
+.helpjs-v2 .filter-form {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(185px, auto) auto;
+  align-items: end;
+  gap: 7px 10px;
+  flex: 1 1 620px;
+  min-width: 0;
+}
+
+.helpjs-v2 .filter-form label[for="ticket-query"] {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.helpjs-v2 .filter-form label[for="ticket-status-filter"] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.helpjs-v2 .filter-form .ticket-search-input {
+  grid-column: 1;
+  grid-row: 2;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid #d9e0eb;
+  border-radius: 10px;
+  background: white;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: .9rem;
+}
+
+.helpjs-v2 .filter-form .ticket-search-input:focus-visible {
+  border-color: var(--ui-primary);
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+
+.helpjs-v2 .filter-form select {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.helpjs-v2 .filter-form button {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+@media (max-width: 640px) {
+  .helpjs-v2 .filter-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .helpjs-v2 .filter-form label[for="ticket-query"],
+  .helpjs-v2 .filter-form label[for="ticket-status-filter"],
+  .helpjs-v2 .filter-form .ticket-search-input,
+  .helpjs-v2 .filter-form select,
+  .helpjs-v2 .filter-form button {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .helpjs-v2 .filter-form button {
+    width: 100%;
+  }
+}

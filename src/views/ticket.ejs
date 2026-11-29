@@ -428,5 +428,36 @@
   </script>
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/assets/js/ticket-realtime.js" defer></script>
+
+  <script>
+    // Préserve la recherche après la navigation existante.
+    (() => {
+      const searchParams = new URLSearchParams(window.location.search);
+      const queries = searchParams.getAll("q");
+
+      if (queries.length !== 1) {
+        return;
+      }
+
+      const query = queries[0].trim();
+
+      if (!query || query.length > 100) {
+        return;
+      }
+
+      for (const selector of ["#back-to-tickets", ".next-page"]) {
+        const link = document.querySelector(selector);
+
+        if (!link) {
+          continue;
+        }
+
+        const target = new URL(link.href, window.location.href);
+        target.searchParams.set("q", query);
+
+        link.href = target.pathname + target.search + target.hash;
+      }
+    })();
+  </script>
 </body>
 </html>

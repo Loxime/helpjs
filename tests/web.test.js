@@ -856,7 +856,7 @@ test("Le détail d'un ticket charge ses feuilles CSS externes", async () => {
 
     assert.equal(
       (page.text.match(/<script>/g) ?? []).length,
-      4
+      5
     );
   });
 });
@@ -1848,6 +1848,83 @@ test("La suppression AJAX gère annulation, erreur et succès", async () => {
     assert.equal(
       globalFeedback.textContent,
       "Compte supprimé."
+    );
+  });
+});
+
+
+test("La fiche conserve la recherche au retour et à la pagination", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const response = await getTicketDetailAs(
+      owner,
+      ownAssigned.id,
+      { status: "OUVERT", q: "imprimante reseau" }
+    );
+
+    assert.equal(response.status, 200);
+
+    const script = Array.from(
+      response.text.matchAll(/<script>(.*?)<\/script>/gs),
+      (match) => match[1]
+    ).find((content) => content.includes('searchParams.getAll("q")'));
+
+    assert.ok(script);
+
+    function executeNavigation(search) {
+      const backLink = { href: "/tickets?status=OUVERT" };
+      const nextPageLink = {
+        href: `/tickets/${ownAssigned.id}?cursor=25&status=OUVERT`,
+      };
+
+      const elements = {
+        "#back-to-tickets": backLink,
+        ".next-page": nextPageLink,
+      };
+
+      runInNewContext(script, {
+        document: {
+          querySelector(selector) {
+            return elements[selector] ?? null;
+          },
+        },
+        window: {
+          location: {
+            search,
+            href: `http://localhost/tickets/${ownAssigned.id}${search}`,
+          },
+        },
+        URL,
+        URLSearchParams,
+      });
+
+      return { backLink, nextPageLink };
+    }
+
+    const filtered = executeNavigation(
+      "?status=OUVERT&q=imprimante+reseau"
+    );
+
+    assert.equal(
+      filtered.backLink.href,
+      "/tickets?status=OUVERT&q=imprimante+reseau"
+    );
+
+    assert.equal(
+      filtered.nextPageLink.href,
+      `/tickets/${ownAssigned.id}?cursor=25&status=OUVERT&q=imprimante+reseau`
+    );
+
+    const emptyQuery = executeNavigation("?q=%20%20");
+
+    assert.equal(emptyQuery.backLink.href, "/tickets?status=OUVERT");
+
+    const invalidQuery = executeNavigation(
+      "?q=" + "x".repeat(101)
+    );
+
+    assert.equal(
+      invalidQuery.backLink.href,
+      "/tickets?status=OUVERT"
     );
   });
 });
