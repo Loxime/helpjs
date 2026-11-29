@@ -797,3 +797,262 @@ body.helpjs-v2 {
     flex: 1;
   }
 }
+
+/* Détail de ticket — UI V2 */
+
+.helpjs-v2.ticket-detail-v2 main {
+  max-width: 1150px;
+}
+
+.helpjs-v2.ticket-detail-v2 #back-to-tickets {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 24px;
+  color: var(--ui-primary);
+  font-size: .88rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.helpjs-v2.ticket-detail-v2 #back-to-tickets:hover {
+  text-decoration: underline;
+}
+
+.helpjs-v2.ticket-detail-v2 h1 {
+  overflow-wrap: anywhere;
+}
+
+.helpjs-v2.ticket-detail-v2 .subtitle {
+  margin-bottom: 0;
+}
+
+.helpjs-v2.ticket-detail-v2 .metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 25px 0 30px;
+}
+
+.helpjs-v2.ticket-detail-v2 .metadata .badge {
+  max-width: 100%;
+  padding: 9px 13px;
+  border: 1px solid var(--ui-line);
+  border-radius: 9px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: .82rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.helpjs-v2.ticket-detail-v2 .metadata #ticket-status {
+  background: #edf1ff;
+  color: #4059a8;
+}
+
+.helpjs-v2.ticket-detail-v2 .panel {
+  margin: 0 0 20px;
+  padding: clamp(20px, 3vw, 30px);
+  overflow: visible;
+}
+
+.helpjs-v2.ticket-detail-v2 .panel h2 {
+  margin: 0 0 20px;
+  color: var(--ui-text);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.helpjs-v2.ticket-detail-v2 .muted {
+  color: var(--ui-muted);
+}
+
+.helpjs-v2.ticket-detail-v2 .panel .description {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: .93rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Actions du ticket */
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-form, #assignment-form) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-form, #assignment-form) label {
+  flex-basis: 100%;
+  color: var(--ui-text);
+  font-size: .85rem;
+  font-weight: 650;
+}
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-form, #assignment-form) select {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid #d8e0eb;
+  border-radius: 9px;
+  background: white;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: .88rem;
+}
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-form, #assignment-form, #claim-form, #comment-form) button {
+  min-height: 46px;
+  margin: 0;
+  padding: 11px 19px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ui-primary);
+  color: white;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-form, #assignment-form, #claim-form, #comment-form)
+button:hover {
+  background: var(--ui-primary-hover);
+}
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-form, #assignment-form, #claim-form, #comment-form)
+button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.helpjs-v2.ticket-detail-v2
+:is(#status-error, #assignment-error, #claim-error, #comment-error):not([hidden]) {
+  flex-basis: 100%;
+  margin: 0;
+  color: #a52c3c;
+  font-size: .85rem;
+}
+
+/* Commentaires */
+
+.helpjs-v2.ticket-detail-v2 #ticket-comments {
+  display: grid;
+  gap: 14px;
+}
+
+.helpjs-v2.ticket-detail-v2 .comment {
+  margin: 0;
+  padding: 17px 19px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: #fafbfd;
+}
+
+.helpjs-v2.ticket-detail-v2 .comment .muted {
+  font-size: .8rem;
+}
+
+.helpjs-v2.ticket-detail-v2 .comment-content {
+  margin: 10px 0 0;
+  color: var(--ui-text);
+  font-size: .91rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.helpjs-v2.ticket-detail-v2 #comment-form {
+  display: grid;
+  gap: 11px;
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.helpjs-v2.ticket-detail-v2 #comment-form label {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: .85rem;
+  font-weight: 650;
+}
+
+.helpjs-v2.ticket-detail-v2 #comment-form textarea {
+  width: 100%;
+  min-height: 125px;
+  margin: 0;
+  padding: 13px 15px;
+  border: 1px solid #d8e0eb;
+  border-radius: 9px;
+  background: white;
+  color: var(--ui-text);
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.helpjs-v2.ticket-detail-v2 #comment-form button {
+  justify-self: start;
+}
+
+/* Historique */
+
+.helpjs-v2.ticket-detail-v2 .history {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 24px;
+}
+
+.helpjs-v2.ticket-detail-v2 .history li {
+  padding-left: 6px;
+  color: var(--ui-text);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.helpjs-v2.ticket-detail-v2 .history li::marker {
+  color: var(--ui-primary);
+  font-weight: 700;
+}
+
+/* Responsive */
+
+@media (max-width: 640px) {
+  .helpjs-v2.ticket-detail-v2 .panel {
+    padding: 20px 17px;
+  }
+
+  .helpjs-v2.ticket-detail-v2 .metadata {
+    gap: 8px;
+    margin: 20px 0;
+  }
+
+  .helpjs-v2.ticket-detail-v2
+  :is(#status-form, #assignment-form) select {
+    flex-basis: 100%;
+  }
+
+  .helpjs-v2.ticket-detail-v2
+  :is(#status-form, #assignment-form, #claim-form, #comment-form)
+  button {
+    width: 100%;
+  }
+
+  .helpjs-v2.ticket-detail-v2 #comment-form button {
+    justify-self: stretch;
+  }
+}
