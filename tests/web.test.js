@@ -1577,7 +1577,16 @@ test("Administration web : formulaire AJAX confirme ou refuse la modification", 
       },
     };
 
-    runInNewContext(script[1], {
+    const roleScript = Array.from(
+      response.text.matchAll(/<script>(.*?)<\/script>/gs),
+      (match) => match[1]
+    ).find((content) =>
+      content.includes('document.querySelectorAll(".role-form")')
+    );
+
+    assert.ok(roleScript, "Script de gestion des rôles introuvable");
+
+    runInNewContext(roleScript, {
       document: {
         querySelectorAll(selector) {
           assert.equal(selector, ".role-form");

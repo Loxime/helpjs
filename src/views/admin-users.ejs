@@ -12,20 +12,10 @@
 </head>
 
 <body class="helpjs-v2 admin-v2">
-  <header class="app-sidebar">
-    <div class="brand">Helpjs</div>
-    <nav class="sidebar-nav"
-         aria-label="Navigation principale">
-      <a href="/tickets">Tickets</a>
-      <a href="/admin/users" aria-current="page">Administration</a>
-      <a href="/tickets/new">Créer un ticket</a>
-    </nav>
-
-    <div class="sidebar-account">
-      <span>Administrateur</span>
-      <strong><%= user.email %></strong>
-    </div>
-  </header>
+  <%- include("partials/sidebar", {
+    user,
+    activePage: "admin"
+  }) %>
 
   <main>
     <h1>Gestion des utilisateurs</h1>
