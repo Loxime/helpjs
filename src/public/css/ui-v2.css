@@ -48,6 +48,7 @@ body.helpjs-v2 {
   height: 100vh;
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   align-items: stretch;
   padding: 30px 18px 22px;
   background: var(--ui-sidebar);
@@ -159,16 +160,6 @@ body.helpjs-v2 {
   min-width: 0;
   margin: 0;
   padding: clamp(28px, 4vw, 62px);
-}
-
-.helpjs-v2 .eyebrow {
-  display: block;
-  margin-bottom: 12px;
-  color: var(--ui-primary);
-  font-size: .74rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: .13em;
 }
 
 .helpjs-v2 h1 {
