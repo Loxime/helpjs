@@ -7,17 +7,19 @@
 
   <link rel="stylesheet" href="/assets/css/common.css">
   <link rel="stylesheet" href="/assets/css/ticket.css">
+  <link rel="stylesheet" href="/assets/css/ui-v2.css">
 </head>
 
-<body>
-  <header>
-    <a id="back-to-tickets" href="/tickets">← Retour aux tickets</a>
-  </header>
+<body class="helpjs-v2 ticket-detail-v2">
+  <%- include("partials/sidebar", {
+    user,
+    activePage: "tickets"
+  }) %>
 
   <main data-ticket-id="<%= ticket.id %>" data-ticket-status="<%= ticket.status %>">
-    <p class="muted">Ticket #<%= ticket.id %></p>
-
+    <a id="back-to-tickets" href="/tickets">← Retour aux tickets</a>
     <h1><%= ticket.title %></h1>
+    <p class="subtitle">Ticket #<%= ticket.id %></p>
 
     <div class="metadata">
       <span id="ticket-status" class="badge" aria-live="polite">Statut : <%= ticket.status %></span>

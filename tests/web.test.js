@@ -825,6 +825,12 @@ test("Le détail d'un ticket charge ses feuilles CSS externes", async () => {
 
     assert.equal(page.status, 200);
 
+    assert.match(page.text, /class="helpjs-v2 ticket-detail-v2"/);
+    assert.match(page.text, /class="app-sidebar"/);
+    assert.match(page.text, /id="logout-form"/);
+    assert.match(page.text, /id="back-to-tickets"/);
+    assert.match(page.text, /href="\/assets\/css\/ui-v2\.css"/);
+
     assert.match(
       page.text,
       /href="\/assets\/css\/common\.css"/
@@ -850,7 +856,7 @@ test("Le détail d'un ticket charge ses feuilles CSS externes", async () => {
 
     assert.equal(
       (page.text.match(/<script>/g) ?? []).length,
-      3
+      4
     );
   });
 });
@@ -1045,9 +1051,12 @@ test("Le lien de retour conserve le filtre et la pagination", async () => {
 
     assert.equal(response.status, 200);
 
-    const script = response.text.match(
-      /<script>([\s\S]*?)<\/script>/
-    )?.[1];
+    const script = Array.from(
+      response.text.matchAll(/<script>(.*?)<\/script>/gs),
+      (match) => match[1]
+    ).find((content) =>
+      content.includes("back-to-tickets")
+    );
 
     assert.ok(script);
 

@@ -128,6 +128,7 @@ router.get("/tickets/:id", requireAuth, async (req, res) => {
     : [];
 
   res.render("ticket", {
+    user: req.user,
     ticket,
     comments,
     history,
