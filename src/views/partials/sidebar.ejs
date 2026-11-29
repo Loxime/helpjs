@@ -1,0 +1,55 @@
+  <header class="app-sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">H</span>
+      <span>Helpjs</span>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Navigation principale">
+      <a href="/tickets" <% if (activePage === "tickets") { %>aria-current="page"<% } %>>Tickets</a>
+      <% if (user.role === "ADMIN") { %>
+        <a href="/admin/users" <% if (activePage === "admin") { %>aria-current="page"<% } %>>Administration</a>
+      <% } %>
+      <a href="/tickets/new">Créer un ticket</a>
+    </nav>
+
+    <div class="sidebar-account">
+      <span><%= user.role %></span>
+      <strong><%= user.email %></strong>
+    </div>
+
+    <form id="logout-form" action="/api/auth/logout" method="post">
+      <button class="logout-button" type="submit">
+        Se déconnecter
+      </button>
+      <p id="logout-error" role="alert" hidden></p>
+    </form>
+  </header>
+
+<script>
+  const logoutForm = document.querySelector("#logout-form");
+  const logoutError = document.querySelector("#logout-error");
+  const logoutButton = logoutForm.querySelector("button");
+
+  logoutForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    logoutButton.disabled = true;
+    logoutError.hidden = true;
+
+    try {
+      const response = await fetch(logoutForm.action, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+
+      if (!response.ok) {
+        throw new Error("Échec de la déconnexion");
+      }
+
+      window.location.assign("/login");
+    } catch {
+      logoutError.textContent = "Déconnexion impossible. Réessayez.";
+      logoutError.hidden = false;
+      logoutButton.disabled = false;
+    }
+  });
+</script>
