@@ -7,10 +7,27 @@
 
   <link rel="stylesheet" href="/assets/css/common.css">
   <link rel="stylesheet" href="/assets/css/tickets.css">
+  <link rel="stylesheet" href="/assets/css/ui-v2.css">
 </head>
-<body>
-  <header>
-    <div class="brand">Helpjs</div>
+<body class="helpjs-v2">
+  <header class="app-sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">H</span>
+      <span>Helpjs</span>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Navigation principale">
+      <a href="/tickets" aria-current="page">Tickets</a>
+      <% if (user.role === "ADMIN") { %>
+        <a href="/admin/users">Administration</a>
+      <% } %>
+      <a href="/tickets/new">Créer un ticket</a>
+    </nav>
+
+    <div class="sidebar-account">
+      <span><%= user.role %></span>
+      <strong><%= user.email %></strong>
+    </div>
 
     <form id="logout-form" action="/api/auth/logout" method="post">
       <button class="logout-button" type="submit">
@@ -21,6 +38,7 @@
   </header>
 
   <main>
+    <span class="eyebrow">Espace de travail / Tickets</span>
     <h1>
       <%= user.role === "ADMIN"
         ? "Tous les tickets"
@@ -33,6 +51,26 @@
       <%= tickets.length %> ticket(s) accessibles —
       <%= user.email %>
     </p>
+
+    <section class="dashboard-metrics"
+             aria-label="Résumé des tickets affichés">
+      <div class="metric">
+        <span class="metric-label">Tickets affichés</span>
+        <strong class="metric-value"><%= tickets.length %></strong>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Ouverts</span>
+        <strong class="metric-value"><%=
+          tickets.filter(ticket => ticket.status === "OUVERT").length
+        %></strong>
+      </div>
+      <div class="metric">
+        <span class="metric-label">En cours</span>
+        <strong class="metric-value"><%=
+          tickets.filter(ticket => ticket.status === "EN_COURS").length
+        %></strong>
+      </div>
+    </section>
 
     <div class="dashboard-actions">
       <form action="/tickets" method="get" class="filter-form">
@@ -56,12 +94,6 @@
 
         <button type="submit">Filtrer</button>
       </form>
-
-      <% if (user.role === "ADMIN") { %>
-        <a class="create-ticket-link" href="/admin/users">
-          Gérer les utilisateurs
-        </a>
-      <% } %>
 
       <a class="create-ticket-link" href="/tickets/new">
         + Nouveau ticket
@@ -106,11 +138,11 @@
                   </td>
 
                   <td>
-                    <span class="badge"><%= ticket.priority %></span>
+                    <span class="badge" data-priority="<%= ticket.priority %>"><%= ticket.priority %></span>
                   </td>
 
                   <td>
-                    <span class="badge"><%= ticket.status %></span>
+                    <span class="badge" data-status="<%= ticket.status %>"><%= ticket.status %></span>
                   </td>
 
                   <td>

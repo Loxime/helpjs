@@ -1,0 +1,503 @@
+/* Helpjs UI V2 — Design system et tableau de bord */
+
+:root {
+  --ui-bg: #f5f7fb;
+  --ui-surface: #fff;
+  --ui-sidebar: #151d30;
+  --ui-text: #1b263b;
+  --ui-muted: #68768d;
+  --ui-line: #e5eaf2;
+  --ui-primary: #4059bf;
+  --ui-primary-hover: #3048ac;
+  --ui-radius: 14px;
+  --ui-focus: #9db3ff;
+  --ui-shadow: 0 5px 24px rgb(26 39 71 / 4%);
+}
+
+body.helpjs-v2 {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  min-height: 100vh;
+  margin: 0;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.helpjs-v2 *,
+.helpjs-v2 *::before,
+.helpjs-v2 *::after {
+  box-sizing: border-box;
+}
+
+.helpjs-v2 [hidden] {
+  display: none !important;
+}
+
+.helpjs-v2 :focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+/* Navigation */
+
+.helpjs-v2 .app-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 30px 18px 22px;
+  background: var(--ui-sidebar);
+  color: #fff;
+  border: 0;
+  gap: 0;
+}
+
+.helpjs-v2 .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: 1.35rem;
+  font-weight: 750;
+  letter-spacing: -.04em;
+}
+
+.helpjs-v2 .brand-mark {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  flex: 0 0 37px;
+  background: #546cdd;
+  border-radius: 11px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+
+.helpjs-v2 .sidebar-nav {
+  display: grid;
+  gap: 6px;
+  margin-top: 48px;
+}
+
+.helpjs-v2 .sidebar-nav a {
+  display: flex;
+  align-items: center;
+  padding: 12px 14px;
+  color: #bbc5d8;
+  text-decoration: none;
+  font-size: .94rem;
+  font-weight: 550;
+  border-radius: 10px;
+  transition: background .15s, color .15s;
+}
+
+.helpjs-v2 .sidebar-nav a:hover,
+.helpjs-v2 .sidebar-nav a[aria-current="page"] {
+  background: #293653;
+  color: white;
+}
+
+.helpjs-v2 .sidebar-account {
+  margin-top: 34px;
+  padding: 16px 13px;
+  border-top: 1px solid #344058;
+}
+
+.helpjs-v2 .sidebar-account span {
+  display: block;
+  color: #a8b5cc;
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+
+.helpjs-v2 .sidebar-account strong {
+  display: block;
+  margin-top: 6px;
+  color: white;
+  font-size: .82rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.helpjs-v2 #logout-form {
+  width: 100%;
+  margin-top: auto;
+}
+
+.helpjs-v2 .logout-button {
+  width: 100%;
+  padding: 12px 15px;
+  border: 1px solid #3a4861;
+  border-radius: 10px;
+  color: #e5eafa;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.helpjs-v2 .logout-button:hover {
+  background: #293653;
+}
+
+.helpjs-v2 #logout-error {
+  color: #ffb4b4;
+}
+
+/* Contenu */
+
+.helpjs-v2 main {
+  width: 100%;
+  max-width: 1530px;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(28px, 4vw, 62px);
+}
+
+.helpjs-v2 .eyebrow {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--ui-primary);
+  font-size: .74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+
+.helpjs-v2 h1 {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: clamp(1.9rem, 3vw, 2.65rem);
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -.045em;
+}
+
+.helpjs-v2 .subtitle {
+  margin: 12px 0 32px;
+  color: var(--ui-muted);
+  font-size: .94rem;
+  overflow-wrap: anywhere;
+}
+
+/* Indicateurs */
+
+.helpjs-v2 .dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 30px;
+}
+
+.helpjs-v2 .metric {
+  min-width: 0;
+  padding: 23px 25px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+
+.helpjs-v2 .metric-label {
+  display: block;
+  color: var(--ui-muted);
+  font-size: .88rem;
+  font-weight: 550;
+}
+
+.helpjs-v2 .metric-value {
+  display: block;
+  margin-top: 13px;
+  color: var(--ui-text);
+  font-size: 2.1rem;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filtres et actions */
+
+.helpjs-v2 .dashboard-actions {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.helpjs-v2 .filter-form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.helpjs-v2 .filter-form label {
+  flex-basis: 100%;
+  color: var(--ui-muted);
+  font-size: .78rem;
+  font-weight: 650;
+}
+
+.helpjs-v2 .filter-form select {
+  min-width: 185px;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid #d9e0eb;
+  border-radius: 10px;
+  background: white;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: .9rem;
+}
+
+.helpjs-v2 .filter-form button,
+.helpjs-v2 .create-ticket-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.helpjs-v2 .filter-form button {
+  background: white;
+  color: var(--ui-text);
+  border: 1px solid #d9e0eb;
+}
+
+.helpjs-v2 .filter-form button:hover {
+  background: #edf1f8;
+}
+
+.helpjs-v2 .create-ticket-link {
+  background: var(--ui-primary);
+  border: 1px solid var(--ui-primary);
+  color: white;
+}
+
+.helpjs-v2 .create-ticket-link:hover {
+  background: var(--ui-primary-hover);
+}
+
+/* Tableau */
+
+.helpjs-v2 .panel {
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+
+.helpjs-v2 .table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.helpjs-v2 table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.helpjs-v2 th {
+  padding: 17px 20px;
+  background: #fafbfd;
+  color: #68768a;
+  font-size: .72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .075em;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.helpjs-v2 td {
+  padding: 21px 20px;
+  vertical-align: middle;
+  border-bottom: 1px solid #edf0f5;
+  font-size: .91rem;
+}
+
+.helpjs-v2 tbody tr {
+  transition: background .15s;
+}
+
+.helpjs-v2 tbody tr:hover {
+  background: #f8faff;
+}
+
+.helpjs-v2 tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.helpjs-v2 .ticket-title {
+  font-weight: 700;
+}
+
+.helpjs-v2 .ticket-title a {
+  color: var(--ui-text);
+  text-decoration: none;
+}
+
+.helpjs-v2 .ticket-title a:hover {
+  color: var(--ui-primary);
+  text-decoration: underline;
+}
+
+.helpjs-v2 .description {
+  margin-top: 6px;
+  color: var(--ui-muted);
+  font-size: .83rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.helpjs-v2 .badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 7px;
+  background: #edf1ff;
+  color: #4059a8;
+  font-size: .73rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.helpjs-v2 [data-status="OUVERT"] {
+  background: #e9f1ff;
+  color: #2458ab;
+}
+
+.helpjs-v2 [data-status="EN_COURS"] {
+  background: #fff2d9;
+  color: #945c0c;
+}
+
+.helpjs-v2 [data-status="RESOLU"] {
+  background: #e3f7ec;
+  color: #196e43;
+}
+
+.helpjs-v2 [data-status="FERME"] {
+  background: #edf0f5;
+  color: #5a6475;
+}
+
+.helpjs-v2 [data-priority="HAUTE"] {
+  background: #ffebeb;
+  color: #b23445;
+}
+
+.helpjs-v2 [data-priority="BASSE"] {
+  background: #edf0f5;
+  color: #647086;
+}
+
+.helpjs-v2 .empty {
+  padding: 60px 25px;
+  text-align: center;
+  color: var(--ui-muted);
+}
+
+/* Responsive */
+
+@media (max-width: 940px) {
+  body.helpjs-v2 {
+    display: block;
+  }
+
+  .helpjs-v2 .app-sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 22px;
+  }
+
+  .helpjs-v2 .brand {
+    padding: 0;
+  }
+
+  .helpjs-v2 .sidebar-nav {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0;
+    gap: 4px;
+  }
+
+  .helpjs-v2 .sidebar-account {
+    display: none;
+  }
+
+  .helpjs-v2 #logout-form {
+    width: auto;
+    margin: 0 0 0 auto;
+  }
+
+  .helpjs-v2 main {
+    padding: 32px 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .helpjs-v2 .app-sidebar {
+    padding: 16px;
+  }
+
+  .helpjs-v2 main {
+    padding: 26px 16px;
+  }
+
+  .helpjs-v2 .dashboard-metrics {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .helpjs-v2 .metric {
+    padding: 16px 20px;
+  }
+
+  .helpjs-v2 .metric-value {
+    margin-top: 5px;
+    font-size: 1.6rem;
+  }
+
+  .helpjs-v2 .dashboard-actions {
+    align-items: stretch;
+  }
+
+  .helpjs-v2 .filter-form,
+  .helpjs-v2 .create-ticket-link {
+    width: 100%;
+  }
+
+  .helpjs-v2 .filter-form select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .helpjs-v2 th,
+  .helpjs-v2 td {
+    padding: 14px;
+  }
+}
