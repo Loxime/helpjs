@@ -501,3 +501,147 @@ body.helpjs-v2 {
     padding: 14px;
   }
 }
+
+/* Administration — Helpjs UI V2 */
+
+.helpjs-v2.admin-v2 .panel {
+  margin-top: 28px;
+}
+
+.helpjs-v2.admin-v2 .table-wrapper {
+  overflow-x: auto;
+}
+
+.helpjs-v2.admin-v2 th:first-child {
+  width: 35%;
+}
+
+.helpjs-v2.admin-v2 th:nth-child(2) {
+  width: 17%;
+}
+
+.helpjs-v2.admin-v2 td {
+  vertical-align: middle;
+}
+
+.helpjs-v2.admin-v2 td:first-child {
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+.helpjs-v2.admin-v2 td:first-child .muted,
+.helpjs-v2.admin-v2 td:first-child small {
+  display: block;
+  margin-top: 6px;
+  color: var(--ui-muted);
+  font-size: .8rem;
+  font-weight: 400;
+}
+
+.helpjs-v2.admin-v2 td:last-child {
+  min-width: 310px;
+}
+
+.helpjs-v2.admin-v2 td:last-child form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 12px 8px 0;
+}
+
+.helpjs-v2.admin-v2 td:last-child label {
+  color: var(--ui-muted);
+  font-size: .82rem;
+  font-weight: 600;
+}
+
+.helpjs-v2.admin-v2 td select {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #d8e0eb;
+  border-radius: 9px;
+  background: white;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: .86rem;
+}
+
+.helpjs-v2.admin-v2 td button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--ui-primary);
+  border-radius: 9px;
+  background: var(--ui-primary);
+  color: white;
+  font: inherit;
+  font-size: .83rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+
+.helpjs-v2.admin-v2 td button:hover {
+  background: var(--ui-primary-hover);
+}
+
+.helpjs-v2.admin-v2 td button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.helpjs-v2.admin-v2 .delete-user-form {
+  display: flex;
+  margin-top: 8px;
+}
+
+.helpjs-v2.admin-v2 .delete-user-form button {
+  border: 1px solid #f1c4c7;
+  background: #fff6f6;
+  color: #a52c3c;
+}
+
+.helpjs-v2.admin-v2 .delete-user-form button:hover {
+  background: #ffe9ea;
+  border-color: #de9da4;
+}
+
+.helpjs-v2.admin-v2 .badge {
+  border-radius: 8px;
+  font-size: .72rem;
+}
+
+.helpjs-v2.admin-v2 #admin-feedback:not([hidden]) {
+  padding: 14px 18px;
+  margin: 20px 0;
+  border: 1px solid #bee8d2;
+  border-radius: 10px;
+  background: #eaf8ef;
+  color: #206d45;
+  font-size: .88rem;
+}
+
+.helpjs-v2.admin-v2 .delete-feedback:not([hidden]),
+.helpjs-v2.admin-v2 .role-feedback:not([hidden]) {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: .8rem;
+}
+
+.helpjs-v2.admin-v2 .delete-feedback:not([hidden]) {
+  color: #a52c3c;
+}
+
+@media (max-width: 640px) {
+  .helpjs-v2.admin-v2 .panel {
+    margin-top: 18px;
+  }
+
+  .helpjs-v2.admin-v2 table {
+    min-width: 700px;
+  }
+
+  .helpjs-v2.admin-v2 td:last-child form {
+    gap: 8px;
+  }
+}
