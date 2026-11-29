@@ -434,14 +434,17 @@
     (() => {
       const searchParams = new URLSearchParams(window.location.search);
       const queries = searchParams.getAll("q");
+      const query = queries.length === 1 ? queries[0].trim() : "";
+      const validQuery = query.length > 0 && query.length <= 100;
 
-      if (queries.length !== 1) {
-        return;
-      }
+      const pages = searchParams.getAll("page");
+      const rawPage = pages.length === 1 ? pages[0] : "";
+      const validPage =
+        /^[1-9]\d*$/.test(rawPage) &&
+        rawPage.length <= 10 &&
+        Number(rawPage) > 1;
 
-      const query = queries[0].trim();
-
-      if (!query || query.length > 100) {
+      if (!validQuery && !validPage) {
         return;
       }
 
@@ -453,7 +456,14 @@
         }
 
         const target = new URL(link.href, window.location.href);
-        target.searchParams.set("q", query);
+
+        if (validQuery) {
+          target.searchParams.set("q", query);
+        }
+
+        if (validPage) {
+          target.searchParams.set("page", String(Number(rawPage)));
+        }
 
         link.href = target.pathname + target.search + target.hash;
       }

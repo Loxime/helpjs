@@ -1232,3 +1232,67 @@ button:disabled {
     width: 100%;
   }
 }
+
+/* Pagination des tickets — UI V2 */
+
+.helpjs-v2 .ticket-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.helpjs-v2 .ticket-pagination a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: white;
+  color: var(--ui-text);
+  font-size: .9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.helpjs-v2 .ticket-pagination a:hover {
+  background: #edf1f8;
+}
+
+.helpjs-v2 .ticket-pagination a:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.helpjs-v2 .ticket-pagination span {
+  color: var(--ui-muted);
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+.helpjs-v2 .pagination-empty {
+  margin-top: 24px;
+  text-align: center;
+  color: var(--ui-muted);
+}
+
+@media (max-width: 640px) {
+  .helpjs-v2 .ticket-pagination {
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .helpjs-v2 .ticket-pagination span {
+    flex-basis: 100%;
+    order: -1;
+    text-align: center;
+  }
+
+  .helpjs-v2 .ticket-pagination a {
+    flex: 1 1 auto;
+  }
+}
