@@ -48,6 +48,9 @@
         const currentSubtitle = document.querySelector(".subtitle");
         const updatedSubtitle = parsed.querySelector(".subtitle");
 
+        const currentMetrics = document.querySelector(".dashboard-metrics");
+        const updatedMetrics = parsed.querySelector(".dashboard-metrics");
+
         if (!currentPanel || !updatedPanel) {
           return;
         }
@@ -58,6 +61,12 @@
 
         if (currentSubtitle && updatedSubtitle) {
           currentSubtitle.textContent = updatedSubtitle.textContent;
+        }
+
+        if (currentMetrics && updatedMetrics) {
+          currentMetrics.replaceWith(
+            document.importNode(updatedMetrics, true)
+          );
         }
       } while (pending);
     } catch {
