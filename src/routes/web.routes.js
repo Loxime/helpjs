@@ -103,7 +103,7 @@ function parseHistoryCursor(value) {
 }
 
 router.get("/tickets/new", requireAuth, (req, res) => {
-  res.render("new-ticket");
+  res.render("new-ticket", { user: req.user });
 });
 
 router.get("/tickets/:id", requireAuth, async (req, res) => {

@@ -780,7 +780,7 @@ test("La création de tickets utilise le CSS partagé", async () => {
 
     assert.match(
       page.text,
-      /<body class="ticket-create-page">/
+      /<body class="helpjs-v2 ticket-create-page create-ticket-v2">/
     );
 
     assert.doesNotMatch(page.text, /<style>/);

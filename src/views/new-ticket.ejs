@@ -6,16 +6,26 @@
   <title>Nouveau ticket — Helpjs</title>
 
   <link rel="stylesheet" href="/assets/css/common.css">
+  <link rel="stylesheet" href="/assets/css/tickets.css">
+  <link rel="stylesheet" href="/assets/css/ui-v2.css">
 </head>
-<body class="ticket-create-page">
-  <header>
-    <a href="/tickets">← Retour aux tickets</a>
-  </header>
+<body class="helpjs-v2 ticket-create-page create-ticket-v2">
+  <%- include("partials/sidebar", {
+    user,
+    activePage: "tickets"
+  }) %>
 
   <main>
     <h1>Nouveau ticket</h1>
+    <p class="subtitle">
+      Décrivez votre demande pour permettre sa prise en charge.
+    </p>
 
-    <div class="panel">
+    <div class="panel ticket-create-panel">
+      <div class="ticket-create-panel-heading">
+        <h2>Informations du ticket</h2>
+        <p>Renseignez les informations nécessaires au traitement.</p>
+      </div>
       <form id="create-ticket-form" action="/api/tickets" method="post">
         <label for="title">Titre</label>
         <input
@@ -45,7 +55,10 @@
 
         <p id="ticket-error" role="alert" hidden></p>
 
-        <button type="submit">Créer le ticket</button>
+        <div class="ticket-create-actions">
+          <a href="/tickets">Annuler</a>
+          <button type="submit">Créer le ticket</button>
+        </div>
       </form>
 
       <noscript>
