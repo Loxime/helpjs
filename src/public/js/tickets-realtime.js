@@ -51,13 +51,25 @@
         const currentMetrics = document.querySelector(".dashboard-metrics");
         const updatedMetrics = parsed.querySelector(".dashboard-metrics");
 
+        const paginationSelector =
+          ".ticket-pagination, .pagination-empty";
+
+        const currentPagination =
+          document.querySelector(paginationSelector);
+
+        const updatedPagination =
+          parsed.querySelector(paginationSelector);
+
         if (!currentPanel || !updatedPanel) {
           return;
         }
 
-        currentPanel.replaceWith(
-          document.importNode(updatedPanel, true)
+        const updatedPanelNode = document.importNode(
+          updatedPanel,
+          true
         );
+
+        currentPanel.replaceWith(updatedPanelNode);
 
         if (currentSubtitle && updatedSubtitle) {
           currentSubtitle.textContent = updatedSubtitle.textContent;
@@ -67,6 +79,21 @@
           currentMetrics.replaceWith(
             document.importNode(updatedMetrics, true)
           );
+        }
+
+        if (updatedPagination) {
+          const nextPagination = document.importNode(
+            updatedPagination,
+            true
+          );
+
+          if (currentPagination) {
+            currentPagination.replaceWith(nextPagination);
+          } else {
+            updatedPanelNode.after(nextPagination);
+          }
+        } else if (currentPagination) {
+          currentPagination.remove();
         }
       } while (pending);
     } catch {
