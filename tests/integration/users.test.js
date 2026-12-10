@@ -521,3 +521,26 @@ test("La suppression refuse un technicien encore assigné", async () => {
     }
   );
 });
+
+test("Un agent assigné conserve ses droits techniques en devenant ADMIN", async () => {
+  await withManagementUsers(["ADMIN", "TECH"], async ([admin, tech]) => {
+    const ticket = await prisma.ticket.create({
+      data: {
+        title: "Ticket attribué",
+        description: "Vérification de la promotion",
+        authorId: admin.id,
+        technicianId: tech.id,
+      },
+    });
+
+    try {
+      const promoted = await changeUserRole(admin, tech.id, "ADMIN");
+      assert.equal(promoted.role, "ADMIN");
+      await assert.rejects(changeUserRole(admin, tech.id, "USER"), hasStatus(409));
+      await assert.rejects(deleteUserForAdmin(admin, tech.id), hasStatus(409));
+      assert.equal((await findActiveUserById(tech.id)).role, "ADMIN");
+    } finally {
+      await prisma.ticket.delete({ where: { id: ticket.id } });
+    }
+  });
+});

@@ -171,6 +171,7 @@ src/
   routes/
   services/
   middlewares/
+  schemas/
   realtime/
   public/
   views/

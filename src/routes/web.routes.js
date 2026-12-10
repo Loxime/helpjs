@@ -1,5 +1,7 @@
 import { Router } from "express";
-import { z } from "zod";
+import { validate } from "../middlewares/validate.js";
+import { idParamsSchema } from "../schemas/common.schema.js";
+import { dashboardQuerySchema, ticketDetailQuerySchema } from "../schemas/ticket.schema.js";
 
 import { requireAuth } from "../middlewares/auth.js";
 import {
@@ -14,13 +16,9 @@ import { HttpError } from "../HttpError.js";
 
 export const router = Router();
 
-export const dashboardQuerySchema = z.strictObject({
-  status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"])
-    .or(z.literal(""))
-    .optional(),
-  q: z.string().trim().max(100).optional(),
-  page: z.string().regex(/^[1-9]\d*$/).max(10).optional(),
-});
+export { dashboardQuerySchema } from "../schemas/ticket.schema.js";
+
+const validateId = validate(idParamsSchema, "params", "Identifiant invalide");
 
 router.get("/admin/users", requireAuth, async (req, res) => {
   const accounts = await listUsersForAdmin(req.user);
@@ -31,20 +29,16 @@ router.get("/admin/users", requireAuth, async (req, res) => {
   });
 });
 
-router.get("/tickets", requireAuth, async (req, res) => {
-  const parsed = dashboardQuerySchema.safeParse(req.query);
+router.get("/tickets", requireAuth, validate(dashboardQuerySchema, "query", "Filtre invalide"), async (req, res) => {
+  const data = req.validated.query;
 
-  if (!parsed.success) {
-    throw new HttpError(400, "Filtre invalide");
-  }
-
-  const selectedStatus = parsed.data.status ?? "";
-  const selectedQuery = parsed.data.q ?? "";
+  const selectedStatus = data.status ?? "";
+  const selectedQuery = data.q ?? "";
 
   const result = await listVisibleTicketsPage(req.user, {
     status: selectedStatus || undefined,
     q: selectedQuery || undefined,
-    page: Number(parsed.data.page ?? "1"),
+    page: Number(data.page ?? "1"),
     pageSize: 20,
   });
 
@@ -79,44 +73,12 @@ router.get("/", (req, res) => {
   res.redirect(req.user ? "/tickets" : "/login");
 });
 
-function parseWebId(value) {
-  if (!/^[1-9]\d*$/.test(value)) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  const id = Number(value);
-
-  if (!Number.isSafeInteger(id) || id > 2147483647) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  return id;
-}
-
-function parseHistoryCursor(value) {
-  if (value === undefined) {
-    return null;
-  }
-
-  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
-    throw new HttpError(400, "Pagination invalide");
-  }
-
-  const cursor = Number(value);
-
-  if (!Number.isSafeInteger(cursor) || cursor > 2147483647) {
-    throw new HttpError(400, "Pagination invalide");
-  }
-
-  return cursor;
-}
-
 router.get("/tickets/new", requireAuth, (req, res) => {
   res.render("new-ticket", { user: req.user });
 });
 
-router.get("/tickets/:id", requireAuth, async (req, res) => {
-  const ticketId = parseWebId(req.params.id);
+router.get("/tickets/:id", requireAuth, validateId, validate(ticketDetailQuerySchema, "query", "Pagination invalide"), async (req, res) => {
+  const { id: ticketId } = req.validated.params;
 
   const ticket = await getVisibleTicketById(req.user, ticketId);
 
@@ -124,7 +86,7 @@ router.get("/tickets/:id", requireAuth, async (req, res) => {
     throw new HttpError(404, "Ticket introuvable");
   }
 
-  const cursor = parseHistoryCursor(req.query.cursor);
+  const { cursor = null } = req.validated.query;
 
   const [comments, history] = await Promise.all([
     listTicketComments(req.user, ticketId),

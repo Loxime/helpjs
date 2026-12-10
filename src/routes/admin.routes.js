@@ -1,5 +1,7 @@
 import { Router } from "express";
-import { z } from "zod";
+import { validate } from "../middlewares/validate.js";
+import { idParamsSchema } from "../schemas/common.schema.js";
+import { roleUpdateSchema } from "../schemas/user.schema.js";
 
 import { HttpError } from "../HttpError.js";
 import { requireAuth } from "../middlewares/auth.js";
@@ -11,23 +13,7 @@ import {
 
 export const router = Router();
 
-const roleSchema = z.strictObject({
-  role: z.enum(["USER", "TECH", "ADMIN"]),
-});
-
-function parseUserId(rawId) {
-  if (typeof rawId !== "string" || !/^[1-9]\d*$/.test(rawId)) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  const id = Number(rawId);
-
-  if (!Number.isSafeInteger(id) || id > 2147483647) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  return id;
-}
+const validateId = validate(idParamsSchema, "params", "Identifiant invalide");
 
 router.use(requireAuth);
 
@@ -45,18 +31,13 @@ router.get("/users", async (req, res) => {
   res.json(users);
 });
 
-router.patch("/users/:id/role", async (req, res) => {
-  const id = parseUserId(req.params.id);
-  const parsed = roleSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Données invalides");
-  }
+router.patch("/users/:id/role", validateId, validate(roleUpdateSchema), async (req, res) => {
+  const { id } = req.validated.params;
 
   const updated = await changeUserRole(
     req.user,
     id,
-    parsed.data.role
+    req.validated.body.role
   );
 
   const io = req.app.get("realtime");
@@ -70,8 +51,8 @@ router.patch("/users/:id/role", async (req, res) => {
 });
 
 
-router.delete("/users/:id", async (req, res) => {
-  const id = parseUserId(req.params.id);
+router.delete("/users/:id", validateId, async (req, res) => {
+  const { id } = req.validated.params;
 
   await deleteUserForAdmin(req.user, id);
 

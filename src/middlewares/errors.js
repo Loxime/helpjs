@@ -23,7 +23,7 @@ export function errorHandler(err, req, res, next) {
       : 500;
 
   return res.status(status).json({
-    error: status === 500
+    error: status >= 500
       ? "Erreur du serveur"
       : err.message,
   });

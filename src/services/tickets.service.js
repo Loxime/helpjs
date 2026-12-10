@@ -76,7 +76,7 @@ export async function listVisibleTickets(
     commentCount: _count.comments,
   }));
 
-  if (user.role !== "TECH") {
+  if (user.role === "USER") {
     return ticketsWithCounts;
   }
 
@@ -150,7 +150,7 @@ export async function listVisibleTicketsPage(
   let total;
   let tickets = [];
 
-  if (user.role !== "TECH") {
+  if (user.role === "USER") {
     total = await db.ticket.count({ where });
 
     if (offset < total) {
@@ -251,7 +251,7 @@ export async function assignTicket(user, ticketId, technicianId) {
         const technician = await tx.user.findFirst({
           where: {
             id: technicianId,
-            role: "TECH",
+            role: { in: ["TECH", "ADMIN"] },
             disabledAt: null,
             anonymizedAt: null,
           },
@@ -272,7 +272,11 @@ export async function assignTicket(user, ticketId, technicianId) {
         throw new HttpError(404, "Ticket introuvable");
       }
 
-      if (user.role === "TECH") {
+      const claimsFreeTicket = technicianId === user.id
+        && ticket.status === "OUVERT"
+        && ticket.technicianId === null;
+
+      if (user.role === "TECH" || claimsFreeTicket) {
         if (ticket.status !== "OUVERT" || ticket.technicianId !== null) {
           throw new HttpError(409, "Ticket indisponible");
         }
@@ -359,7 +363,7 @@ const statusTransitions = {
   },
   RESOLU: {
     OUVERT: ["USER", "TECH", "ADMIN"],
-    FERME: ["USER", "ADMIN"],
+    FERME: ["TECH", "ADMIN"],
   },
   FERME: {},
 };

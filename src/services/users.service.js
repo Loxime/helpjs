@@ -21,7 +21,7 @@ export async function findActiveUserById(id) {
 export async function listActiveTechnicians() {
   return prisma.user.findMany({
     where: {
-      role: "TECH",
+      role: { in: ["TECH", "ADMIN"] },
       disabledAt: null,
       anonymizedAt: null,
     },
@@ -98,7 +98,7 @@ export async function changeUserRole(actor, targetId, nextRole) {
     return target;
   }
 
-  if (target.role === "TECH") {
+  if (nextRole === "USER" && target.role !== "USER") {
     const assignedTickets = await prisma.ticket.count({
       where: { technicianId: targetId },
     });
@@ -117,6 +117,7 @@ export async function changeUserRole(actor, targetId, nextRole) {
       role: target.role,
       disabledAt: null,
       anonymizedAt: null,
+      ...(nextRole === "USER" ? { assignedTickets: { none: {} } } : {}),
     },
     data: {
       role: nextRole,
@@ -170,6 +171,7 @@ export async function deleteUserForAdmin(actor, targetId) {
       role: target.role,
       disabledAt: null,
       anonymizedAt: null,
+      assignedTickets: { none: {} },
     },
     data: {
       email: `deleted-${targetId}@deleted.invalid`,

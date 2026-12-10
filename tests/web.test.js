@@ -528,7 +528,7 @@ test("TECH peut démarrer un ticket ouvert qui lui est assigné", async () => {
   });
 });
 
-test("USER peut rouvrir ou fermer son ticket résolu", async () => {
+test("USER peut rouvrir mais pas fermer son ticket résolu", async () => {
   await withFixture(async ({ owner, ownAssigned }) => {
     const opened = await getTicketDetailAs(owner, ownAssigned.id);
     assert.equal(opened.status, 200);
@@ -543,7 +543,7 @@ test("USER peut rouvrir ou fermer son ticket résolu", async () => {
 
     assert.equal(resolved.status, 200);
     assert.match(resolved.text, /value="OUVERT"/);
-    assert.match(resolved.text, /value="FERME"/);
+    assert.doesNotMatch(resolved.text, /value="FERME"/);
   });
 });
 
@@ -560,7 +560,7 @@ test("ADMIN ne peut démarrer un ticket sans technicien", async () => {
   });
 });
 
-test("TECH peut résoudre un ticket en cours mais pas le fermer", async () => {
+test("TECH peut résoudre un ticket en cours puis le fermer", async () => {
   await withFixture(async ({ tech, ownAssigned }) => {
     await prisma.ticket.update({
       where: { id: ownAssigned.id },
@@ -572,6 +572,13 @@ test("TECH peut résoudre un ticket en cours mais pas le fermer", async () => {
     assert.equal(response.status, 200);
     assert.match(response.text, /value="RESOLU"/);
     assert.doesNotMatch(response.text, /value="FERME"/);
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+    const resolved = await getTicketDetailAs(tech, ownAssigned.id);
+    assert.equal(resolved.status, 200);
+    assert.match(resolved.text, /value="FERME"/);
   });
 });
 
@@ -908,11 +915,10 @@ test("TECH peut prendre en charge un ticket ouvert non assigné", async () => {
   });
 });
 
-test("Le bouton de prise en charge est réservé aux tickets libres et aux TECH", async () => {
+test("Le bouton de prise en charge est réservé aux tickets libres et au staff", async () => {
   await withFixture(async ({ owner, tech, admin, ownAssigned, ownUnassigned }) => {
     for (const [user, ticket] of [
       [owner, ownUnassigned],
-      [admin, ownUnassigned],
       [tech, ownAssigned],
     ]) {
       const response = await getTicketDetailAs(user, ticket.id);
@@ -920,6 +926,11 @@ test("Le bouton de prise en charge est réservé aux tickets libres et aux TECH"
       assert.equal(response.status, 200);
       assert.doesNotMatch(response.text, /id="claim-form"/);
     }
+
+    const response = await getTicketDetailAs(admin, ownUnassigned.id);
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="claim-form"/);
+    assert.match(response.text, /id="assignment-form"/);
   });
 });
 

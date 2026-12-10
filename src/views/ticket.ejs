@@ -68,7 +68,7 @@
     <% } %>
 
     <% if (
-      user.role === "TECH" &&
+      ["TECH", "ADMIN"].includes(user.role) &&
       ticket.status === "OUVERT" &&
       ticket.technicianId === null
     ) { %>
@@ -377,11 +377,12 @@
   </script>
 
   <script>
-    const assignmentForm =
-      document.querySelector("#assignment-form") ??
-      document.querySelector("#claim-form");
+    const assignmentForms = [
+      document.querySelector("#assignment-form"),
+      document.querySelector("#claim-form"),
+    ].filter(Boolean);
 
-    if (assignmentForm) {
+    for (const assignmentForm of assignmentForms) {
       const assignmentError =
         assignmentForm.querySelector('[role="alert"]');
       const assignmentButton = assignmentForm.querySelector('button[type="submit"]');

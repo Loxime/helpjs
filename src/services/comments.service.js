@@ -10,8 +10,8 @@ const commentSelect = {
   createdAt: true,
 };
 
-async function requireVisibleTicket(user, ticketId) {
-  const ticket = await getVisibleTicketById(user, ticketId);
+async function requireVisibleTicket(user, ticketId, db = prisma) {
+  const ticket = await getVisibleTicketById(user, ticketId, db);
 
   if (!ticket) {
     throw new HttpError(404, "Ticket introuvable");
@@ -34,18 +34,20 @@ export async function listTicketComments(user, ticketId) {
 }
 
 export async function createTicketComment(user, ticketId, content) {
-  const ticket = await requireVisibleTicket(user, ticketId);
+  return prisma.$transaction(async (tx) => {
+    const ticket = await requireVisibleTicket(user, ticketId, tx);
 
-  if (ticket.status === "FERME") {
-    throw new HttpError(409, "Ticket fermé");
-  }
+    if (ticket.status === "FERME") {
+      throw new HttpError(409, "Ticket fermé");
+    }
 
-  return prisma.comment.create({
-    data: {
-      content,
-      authorId: user.id,
-      ticketId,
-    },
-    select: commentSelect,
+    return tx.comment.create({
+      data: {
+        content,
+        authorId: user.id,
+        ticketId,
+      },
+      select: commentSelect,
+    });
   });
 }

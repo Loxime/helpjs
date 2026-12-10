@@ -1,5 +1,15 @@
 import { Router } from "express";
-import { z } from "zod";
+import { validate } from "../middlewares/validate.js";
+import { idParamsSchema } from "../schemas/common.schema.js";
+import {
+  assignmentSchema,
+  commentSchema,
+  createTicketSchema,
+  historyQuerySchema,
+  statusSchema,
+  ticketListQuerySchema,
+  updateTicketSchema,
+} from "../schemas/ticket.schema.js";
 
 import { HttpError } from "../HttpError.js";
 import { notifyTicketSubscribers } from "../realtime/socket.js";
@@ -17,12 +27,9 @@ import {
 
 export const router = Router();
 
-const createTicketSchema = z.object({
-  title: z.string().trim().min(3).max(150),
-  description: z.string().trim().min(10).max(5000),
-  priority: z.enum(["BASSE", "NORMALE", "HAUTE"]).optional(),
-});
+export { ticketListQuerySchema } from "../schemas/ticket.schema.js";
 
+const validateId = validate(idParamsSchema, "params", "Identifiant invalide");
 
 async function notifyStaffOfNewTicket(io, ticket) {
   if (!io) {
@@ -59,55 +66,22 @@ async function notifyStaffOfNewTicket(io, ticket) {
   }));
 }
 
-function parseTicketId(rawId) {
-  if (typeof rawId !== "string" || !/^[1-9]\d*$/.test(rawId)) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  const id = Number(rawId);
-
-  if (!Number.isSafeInteger(id) || id > 2147483647) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  return id;
-}
-
-const assignmentSchema = z.strictObject({
-  technicianId: z.number().int().positive().max(2147483647).nullable(),
-});
-
-export const ticketListQuerySchema = z.strictObject({
-  status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"]).optional(),
-  q: z.string().trim().min(1).max(100).optional(),
-});
-
 router.use(requireAuth);
 
-router.get("/", async (req, res) => {
-  const parsed = ticketListQuerySchema.safeParse(req.query);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Filtre invalide");
-  }
+router.get("/", validate(ticketListQuerySchema, "query", "Filtre invalide"), async (req, res) => {
+  const { status, q } = req.validated.query;
 
   const tickets = await listVisibleTickets(
     req.user,
-    parsed.data.status,
-    parsed.data.q
+    status,
+    q
   );
 
   res.json(tickets);
 });
 
-router.post("/", async (req, res) => {
-  const parsed = createTicketSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Données invalides");
-  }
-
-  const ticket = await createTicket(req.user, parsed.data);
+router.post("/", validate(createTicketSchema), async (req, res) => {
+  const ticket = await createTicket(req.user, req.validated.body);
 
   try {
     await notifyStaffOfNewTicket(req.app.get("realtime"), ticket);
@@ -118,8 +92,8 @@ router.post("/", async (req, res) => {
   res.status(201).json(ticket);
 });
 
-router.get("/:id", async (req, res) => {
-  const id = parseTicketId(req.params.id);
+router.get("/:id", validateId, async (req, res) => {
+  const { id } = req.validated.params;
 
   const ticket = await getVisibleTicketById(req.user, id);
 
@@ -155,47 +129,35 @@ async function updateTicketAssignment(req, ticketId, technicianId) {
     technicianId
   );
 
-  // La prise en charge par un TECH change aussi le statut.
-  if (req.user.role === "TECH" && ticket.status === "EN_COURS") {
+  // Une prise en charge personnelle peut aussi changer le statut.
+  if (technicianId === req.user.id && ticket.status === "EN_COURS") {
     await notifyStatusChange(req, ticket);
   }
 
   return ticket;
 }
 
-router.patch("/:id/assignment", async (req, res) => {
-  const id = parseTicketId(req.params.id);
-  const parsed = assignmentSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Données invalides");
-  }
+router.patch("/:id/assignment", validateId, validate(assignmentSchema), async (req, res) => {
+  const { id } = req.validated.params;
+  const data = req.validated.body;
 
   const ticket = await updateTicketAssignment(
     req,
     id,
-    parsed.data.technicianId
+    data.technicianId
   );
 
   res.json(ticket);
 });
 
-const statusSchema = z.strictObject({
-  status: z.enum(["OUVERT", "EN_COURS", "RESOLU", "FERME"]),
-});
-
-router.patch("/:id/status", async (req, res) => {
-  const id = parseTicketId(req.params.id);
-  const parsed = statusSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Données invalides");
-  }
+router.patch("/:id/status", validateId, validate(statusSchema), async (req, res) => {
+  const { id } = req.validated.params;
+  const data = req.validated.body;
 
   const ticket = await changeTicketStatus(
     req.user,
     id,
-    parsed.data.status
+    data.status
   );
 
   await notifyStatusChange(req, ticket);
@@ -203,24 +165,15 @@ router.patch("/:id/status", async (req, res) => {
   res.json(ticket);
 });
 
-const updateTicketSchema = z.union([
-  statusSchema,
-  assignmentSchema,
-]);
+router.patch("/:id", validateId, validate(updateTicketSchema), async (req, res) => {
+  const { id } = req.validated.params;
+  const data = req.validated.body;
 
-router.patch("/:id", async (req, res) => {
-  const id = parseTicketId(req.params.id);
-  const parsed = updateTicketSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Données invalides");
-  }
-
-  if ("status" in parsed.data) {
+  if ("status" in data) {
     const ticket = await changeTicketStatus(
       req.user,
       id,
-      parsed.data.status
+      data.status
     );
 
     await notifyStatusChange(req, ticket);
@@ -231,35 +184,27 @@ router.patch("/:id", async (req, res) => {
   const ticket = await updateTicketAssignment(
     req,
     id,
-    parsed.data.technicianId
+    data.technicianId
   );
 
   res.json(ticket);
 });
 
-const commentSchema = z.strictObject({
-  content: z.string().trim().min(1).max(2000),
-});
-
-router.get("/:id/comments", async (req, res) => {
-  const id = parseTicketId(req.params.id);
+router.get("/:id/comments", validateId, async (req, res) => {
+  const { id } = req.validated.params;
   const comments = await listTicketComments(req.user, id);
 
   res.json(comments);
 });
 
-router.post("/:id/comments", async (req, res) => {
-  const id = parseTicketId(req.params.id);
-  const parsed = commentSchema.safeParse(req.body);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Données invalides");
-  }
+router.post("/:id/comments", validateId, validate(commentSchema), async (req, res) => {
+  const { id } = req.validated.params;
+  const data = req.validated.body;
 
   const comment = await createTicketComment(
     req.user,
     id,
-    parsed.data.content
+    data.content
   );
 
   try {
@@ -276,36 +221,9 @@ router.post("/:id/comments", async (req, res) => {
   res.status(201).json(comment);
 });
 
-const historyQuerySchema = z.strictObject({
-  limit: z.string().regex(/^[1-9]\d*$/).optional(),
-  cursor: z.string().regex(/^[1-9]\d*$/).optional(),
-});
-
-router.get("/:id/history", async (req, res) => {
-  const id = parseTicketId(req.params.id);
-  const parsed = historyQuerySchema.safeParse(req.query);
-
-  if (!parsed.success) {
-    throw new HttpError(400, "Pagination invalide");
-  }
-
-  const limit = Number(parsed.data.limit ?? "20");
-  const cursor = parsed.data.cursor === undefined
-    ? null
-    : Number(parsed.data.cursor);
-
-  if (
-    !Number.isSafeInteger(limit)
-    || limit < 1
-    || limit > 100
-    || (cursor !== null && (
-      !Number.isSafeInteger(cursor)
-      || cursor < 1
-      || cursor > 2147483647
-    ))
-  ) {
-    throw new HttpError(400, "Pagination invalide");
-  }
+router.get("/:id/history", validateId, validate(historyQuerySchema, "query", "Pagination invalide"), async (req, res) => {
+  const { id } = req.validated.params;
+  const { limit = 20, cursor = null } = req.validated.query;
 
   const history = await listTicketHistory(
     req.user,

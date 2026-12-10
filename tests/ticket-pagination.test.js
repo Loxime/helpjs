@@ -156,7 +156,7 @@ test("Pagination USER : permissions, statut et recherche", async () => {
   assert.equal(result.totalPages, 1);
 });
 
-test("Pagination ADMIN : ordre chronologique conservé", async () => {
+test("Pagination ADMIN : même ordre métier que TECH", async () => {
   const { db, calls } = createDatabase();
 
   const result = await listVisibleTicketsPage(
@@ -167,7 +167,7 @@ test("Pagination ADMIN : ordre chronologique conservé", async () => {
 
   assert.deepEqual(
     result.tickets.map((row) => row.id),
-    [5, 4, 3]
+    [8, 1, 4]
   );
 
   assert.equal(result.total, 8);
@@ -175,7 +175,7 @@ test("Pagination ADMIN : ordre chronologique conservé", async () => {
 
   assert.equal(
     calls.filter((call) => call.operation === "count").length,
-    1
+    6
   );
 });
 

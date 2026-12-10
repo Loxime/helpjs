@@ -619,7 +619,7 @@ test("USER ne peut pas modifier une affectation", async () => {
 
 test("Une affectation refuse les utilisateurs non éligibles", async () => {
   await withFixture(async ({ admin, owner, tech, ownUnassigned }) => {
-    for (const technicianId of [owner.id, admin.id, 2147483647]) {
+    for (const technicianId of [owner.id, 2147483647]) {
       const response = await patchAssignmentAs(
         admin, ownUnassigned.id, { technicianId }
       );
@@ -762,7 +762,7 @@ test("ADMIN peut faire progresser un ticket", async () => {
   });
 });
 
-test("USER peut fermer son ticket résolu", async () => {
+test("USER ne peut pas fermer son ticket résolu", async () => {
   await withFixture(async ({ owner, ownAssigned }) => {
     await prisma.ticket.update({
       where: { id: ownAssigned.id },
@@ -773,8 +773,9 @@ test("USER peut fermer son ticket résolu", async () => {
       owner, ownAssigned.id, { status: "FERME" }
     );
 
-    assert.equal(response.status, 200);
-    assert.equal(response.body.status, "FERME");
+    assert.equal(response.status, 403);
+    const stored = await prisma.ticket.findUnique({ where: { id: ownAssigned.id } });
+    assert.equal(stored.status, "RESOLU");
   });
 });
 
@@ -857,7 +858,7 @@ test("Les transitions invalides sont refusées", async () => {
   });
 });
 
-test("TECH ne peut fermer directement un ticket résolu", async () => {
+test("TECH peut fermer son ticket résolu", async () => {
   await withFixture(async ({ tech, ownAssigned }) => {
     await prisma.ticket.update({
       where: { id: ownAssigned.id },
@@ -868,7 +869,8 @@ test("TECH ne peut fermer directement un ticket résolu", async () => {
       tech, ownAssigned.id, { status: "FERME" }
     );
 
-    assert.equal(response.status, 403);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.status, "FERME");
   });
 });
 
@@ -1662,7 +1664,7 @@ test("TECH départage les priorités égales par date décroissante", async () =
   });
 });
 
-test("USER et ADMIN conservent le tri par date décroissante", async () => {
+test("USER conserve le tri par date et ADMIN le tri métier", async () => {
   await withFixture(async ({
     owner,
     admin,
@@ -1698,10 +1700,10 @@ test("USER et ADMIN conservent le tri par date décroissante", async () => {
     assert.deepEqual(
       adminResponse.body.map((ticket) => ticket.id),
       [
-        otherAssigned.id,
         ownUnassigned.id,
-        ownAssigned.id,
         otherUnassigned.id,
+        otherAssigned.id,
+        ownAssigned.id,
       ]
     );
   });
@@ -2144,4 +2146,25 @@ test("Contrat API : PATCH nécessite une authentification", async () => {
   );
 
   assert.equal(response.status, 401);
+});
+
+
+test("ADMIN prend un ticket libre et journalise la transition", async () => {
+  await withFixture(async ({ admin, ownUnassigned }) => {
+    const response = await patchTicketAs(admin, ownUnassigned.id, {
+      technicianId: admin.id,
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.technicianId, admin.id);
+    assert.equal(response.body.status, "EN_COURS");
+    const events = await prisma.ticketEvent.findMany({
+      where: { ticketId: ownUnassigned.id },
+      orderBy: { id: "asc" },
+    });
+    assert.deepEqual(events.map(event => event.type), [
+      "ASSIGNMENT_CHANGED", "STATUS_CHANGED",
+    ]);
+    assert.equal(events[0].toTechnicianId, admin.id);
+    assert.equal(events[1].toStatus, "EN_COURS");
+  });
 });

@@ -1,15 +1,11 @@
 import cookieParser from "cookie-parser";
 import { Server } from "socket.io";
-import { z } from "zod";
+import { joinTicketSchema } from "../schemas/ticket.schema.js";
 
 import { isAllowedOrigin } from "../middlewares/csrf.js";
 import { getVisibleTicketById } from "../services/tickets.service.js";
 import { findActiveUserById } from "../services/users.service.js";
 import { authenticateSocket } from "./auth.js";
-
-const joinTicketSchema = z.strictObject({
-  ticketId: z.number().int().positive().max(2147483647),
-});
 
 async function handleTicketJoin(socket, payload, acknowledge) {
   if (typeof acknowledge !== "function") {

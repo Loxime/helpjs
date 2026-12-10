@@ -18,7 +18,8 @@ Les routes gèrent le contrat HTTP. Les services portent les règles métier. Pr
 | `src/server.js` | Démarrage HTTP et Socket.IO |
 | `src/routes/` | Endpoints JSON et pages |
 | `src/services/` | Authentification et opérations métier |
-| `src/middlewares/` | Authentification, CSRF et erreurs |
+| `src/middlewares/` | Authentification, validation, CSRF et erreurs |
+| `src/schemas/` | Schémas Zod pour corps, paramètres et filtres |
 | `src/realtime/` | Connexions et notifications Socket.IO |
 | `src/views/` | Interfaces EJS |
 | `src/public/` | Styles et scripts navigateur |
@@ -51,7 +52,9 @@ OUVERT → EN_COURS → RESOLU → FERME
                        +→ OUVERT (réouverture par l'auteur)
 ```
 
-Un technicien peut prendre un ticket ouvert non assigné. Cette opération affecte le ticket et le passe à `EN_COURS`.
+Un technicien ou un administrateur peut prendre un ticket ouvert non assigné. Cette opération affecte le ticket et le passe à `EN_COURS`. Les deux rôles utilisent le même tri métier : non assignés, priorité, date décroissante.
+
+La fermeture d’un ticket résolu est réservée au technicien assigné ou à l’administrateur. Seul l’auteur peut rouvrir un ticket résolu.
 
 Un ticket déjà attribué ne peut pas être repris par un autre technicien sans intervention administrative.
 
@@ -118,7 +121,7 @@ L'historique des changements est enregistré avec `TicketEvent`.
 
 ### Limites identifiées
 
-La vérification des tickets assignés avant suppression ou rétrogradation d'un technicien doit encore être examinée face à des affectations concurrentes.
+La suppression et le passage au rôle USER exigent également l’absence de tickets assignés au moment de la mise à jour conditionnelle. La création d’un commentaire vérifie le statut dans la transaction d’écriture. Les scénarios concurrents réels restent à valider sur SQLite.
 
 L'anonymisation d'un utilisateur ne retire pas automatiquement les éventuelles données personnelles présentes dans le texte libre des tickets et commentaires.
 
