@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "../db.js";
 import { HttpError } from "../HttpError.js";
 
-export async function findActiveUserById(id) {
-  return prisma.user.findFirst({
+export async function findActiveUserById(id, db = prisma) {
+  return db.user.findFirst({
     where: {
       id,
       disabledAt: null,
@@ -38,12 +38,12 @@ export async function listActiveTechnicians() {
 
 const manageableRoles = new Set(["USER", "TECH", "ADMIN"]);
 
-async function requireCurrentAdmin(actor) {
+async function requireCurrentAdmin(actor, db = prisma) {
   if (!Number.isSafeInteger(actor?.id) || actor.id <= 0) {
     throw new HttpError(403, "Accès interdit");
   }
 
-  const currentUser = await findActiveUserById(actor.id);
+  const currentUser = await findActiveUserById(actor.id, db);
 
   if (currentUser?.role !== "ADMIN") {
     throw new HttpError(403, "Accès interdit");
@@ -73,118 +73,122 @@ export async function listUsersForAdmin(actor) {
 }
 
 export async function changeUserRole(actor, targetId, nextRole) {
-  const admin = await requireCurrentAdmin(actor);
+  return prisma.$transaction(async (tx) => {
+    const admin = await requireCurrentAdmin(actor, tx);
 
-  if (
-    !Number.isSafeInteger(targetId)
-    || targetId <= 0
-    || targetId > 2147483647
-    || !manageableRoles.has(nextRole)
-  ) {
-    throw new HttpError(400, "Données invalides");
-  }
+    if (
+      !Number.isSafeInteger(targetId)
+      || targetId <= 0
+      || targetId > 2147483647
+      || !manageableRoles.has(nextRole)
+    ) {
+      throw new HttpError(400, "Données invalides");
+    }
 
-  if (targetId === admin.id) {
-    throw new HttpError(409, "Impossible de modifier son propre rôle");
-  }
+    if (targetId === admin.id) {
+      throw new HttpError(409, "Impossible de modifier son propre rôle");
+    }
 
-  const target = await findActiveUserById(targetId);
+    const target = await findActiveUserById(targetId, tx);
 
-  if (!target) {
-    throw new HttpError(404, "Utilisateur introuvable");
-  }
+    if (!target) {
+      throw new HttpError(404, "Utilisateur introuvable");
+    }
 
-  if (target.role === nextRole) {
-    return target;
-  }
+    if (target.role === nextRole) {
+      return target;
+    }
 
-  if (nextRole === "USER" && target.role !== "USER") {
-    const assignedTickets = await prisma.ticket.count({
+    if (nextRole === "USER" && target.role !== "USER") {
+      const assignedTickets = await tx.ticket.count({
+        where: { technicianId: targetId },
+      });
+
+      if (assignedTickets > 0) {
+        throw new HttpError(
+          409,
+          "Désaffectez les tickets avant de modifier ce rôle"
+        );
+      }
+    }
+
+    const result = await tx.user.updateMany({
+      where: {
+        id: targetId,
+        role: target.role,
+        disabledAt: null,
+        anonymizedAt: null,
+        ...(nextRole === "USER" ? { assignedTickets: { none: {} } } : {}),
+      },
+      data: {
+        role: nextRole,
+      },
+    });
+
+    if (result.count !== 1) {
+      throw new HttpError(409, "Compte modifié entre-temps");
+    }
+
+    return findActiveUserById(targetId, tx);
+  });
+}
+
+export async function deleteUserForAdmin(actor, targetId) {
+  return prisma.$transaction(async (tx) => {
+    const admin = await requireCurrentAdmin(actor, tx);
+
+    if (
+      !Number.isSafeInteger(targetId)
+      || targetId <= 0
+      || targetId > 2147483647
+    ) {
+      throw new HttpError(400, "Identifiant invalide");
+    }
+
+    if (targetId === admin.id) {
+      throw new HttpError(409, "Impossible de supprimer son propre compte");
+    }
+
+    const target = await findActiveUserById(targetId, tx);
+
+    if (!target) {
+      throw new HttpError(404, "Utilisateur introuvable");
+    }
+
+    const assignedTickets = await tx.ticket.count({
       where: { technicianId: targetId },
     });
 
     if (assignedTickets > 0) {
       throw new HttpError(
         409,
-        "Désaffectez les tickets avant de modifier ce rôle"
+        "Désaffectez les tickets avant de supprimer ce compte"
       );
     }
-  }
 
-  const result = await prisma.user.updateMany({
-    where: {
-      id: targetId,
-      role: target.role,
-      disabledAt: null,
-      anonymizedAt: null,
-      ...(nextRole === "USER" ? { assignedTickets: { none: {} } } : {}),
-    },
-    data: {
-      role: nextRole,
-    },
+    const deletedAt = new Date();
+
+    const result = await tx.user.updateMany({
+      where: {
+        id: targetId,
+        role: target.role,
+        disabledAt: null,
+        anonymizedAt: null,
+        assignedTickets: { none: {} },
+      },
+      data: {
+        email: `deleted-${targetId}@deleted.invalid`,
+        passwordHash: randomBytes(32).toString("hex"),
+        role: "USER",
+        disabledAt: deletedAt,
+        anonymizedAt: deletedAt,
+      },
+    });
+
+    if (result.count !== 1) {
+      throw new HttpError(409, "Compte modifié entre-temps");
+    }
+
+    return { id: targetId };
   });
-
-  if (result.count !== 1) {
-    throw new HttpError(409, "Compte modifié entre-temps");
-  }
-
-  return findActiveUserById(targetId);
-}
-
-export async function deleteUserForAdmin(actor, targetId) {
-  const admin = await requireCurrentAdmin(actor);
-
-  if (
-    !Number.isSafeInteger(targetId)
-    || targetId <= 0
-    || targetId > 2147483647
-  ) {
-    throw new HttpError(400, "Identifiant invalide");
-  }
-
-  if (targetId === admin.id) {
-    throw new HttpError(409, "Impossible de supprimer son propre compte");
-  }
-
-  const target = await findActiveUserById(targetId);
-
-  if (!target) {
-    throw new HttpError(404, "Utilisateur introuvable");
-  }
-
-  const assignedTickets = await prisma.ticket.count({
-    where: { technicianId: targetId },
-  });
-
-  if (assignedTickets > 0) {
-    throw new HttpError(
-      409,
-      "Désaffectez les tickets avant de supprimer ce compte"
-    );
-  }
-
-  const deletedAt = new Date();
-
-  const result = await prisma.user.updateMany({
-    where: {
-      id: targetId,
-      role: target.role,
-      disabledAt: null,
-      anonymizedAt: null,
-      assignedTickets: { none: {} },
-    },
-    data: {
-      email: `deleted-${targetId}@deleted.invalid`,
-      passwordHash: randomBytes(32).toString("hex"),
-      role: "USER",
-      disabledAt: deletedAt,
-      anonymizedAt: deletedAt,
-    },
-  });
-
-  if (result.count !== 1) {
-    throw new HttpError(409, "Compte modifié entre-temps");
-  }
-
-  return { id: targetId };
 }

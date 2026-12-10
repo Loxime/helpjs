@@ -121,7 +121,7 @@ L'historique des changements est enregistré avec `TicketEvent`.
 
 ### Limites identifiées
 
-La suppression et le passage au rôle USER exigent également l’absence de tickets assignés au moment de la mise à jour conditionnelle. La création d’un commentaire vérifie le statut dans la transaction d’écriture. Les scénarios concurrents réels restent à valider sur SQLite.
+La modification des rôles et la suppression de comptes utilisent une transaction unique, de la vérification des droits à la mise à jour conditionnelle. La suppression et le passage au rôle USER exigent l’absence de tickets assignés. La création d’un commentaire vérifie le statut dans la transaction d’écriture. Les scénarios concurrents restent à valider sur SQLite, notamment entre processus indépendants.
 
 L'anonymisation d'un utilisateur ne retire pas automatiquement les éventuelles données personnelles présentes dans le texte libre des tickets et commentaires.
 
