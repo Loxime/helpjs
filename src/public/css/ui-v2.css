@@ -5,7 +5,7 @@
   --ui-surface: #fff;
   --ui-sidebar: #151d30;
   --ui-text: #1b263b;
-  --ui-muted: #68768d;
+  --ui-muted: #5d6b80;
   --ui-line: #e5eaf2;
   --ui-primary: #4059bf;
   --ui-primary-hover: #3048ac;
@@ -310,7 +310,7 @@ body.helpjs-v2 {
 .helpjs-v2 th {
   padding: 17px 20px;
   background: #fafbfd;
-  color: #68768a;
+  color: #5d6b80;
   font-size: .72rem;
   font-weight: 750;
   text-transform: uppercase;
@@ -399,7 +399,7 @@ body.helpjs-v2 {
 
 .helpjs-v2 [data-priority="BASSE"] {
   background: #edf0f5;
-  color: #647086;
+  color: #5d6b80;
 }
 
 .helpjs-v2 .empty {
