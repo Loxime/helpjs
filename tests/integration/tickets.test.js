@@ -970,6 +970,103 @@ test("Les commentaires sont consultables dans l'ordre chronologique", async () =
   });
 });
 
+
+test("Commentaires : e-mail actif et anonymisation", async () => {
+  await withFixture(async ({ owner, tech, ownAssigned }) => {
+    const activeComment = await prisma.comment.create({
+      data: {
+        ticketId: ownAssigned.id,
+        authorId: owner.id,
+        content: "Commentaire utilisateur",
+      },
+    });
+
+    const oldComment = await prisma.comment.create({
+      data: {
+        ticketId: ownAssigned.id,
+        authorId: tech.id,
+        content: "Commentaire technicien",
+      },
+    });
+
+    const created = await postCommentAs(owner, ownAssigned.id, {
+      content: "Nouveau commentaire",
+    });
+
+    assert.equal(created.status, 201);
+    assert.equal(created.body.authorEmail, owner.email);
+    assert.equal("author" in created.body, false);
+    assert.equal("passwordHash" in created.body, false);
+
+    const initial = await getCommentsAs(owner, ownAssigned.id);
+
+    assert.equal(initial.status, 200);
+    assert.equal(
+      initial.body.find(c => c.id === activeComment.id).authorEmail,
+      owner.email
+    );
+    assert.equal(
+      initial.body.find(c => c.id === oldComment.id).authorEmail,
+      tech.email
+    );
+
+    await prisma.user.update({
+      where: { id: tech.id },
+      data: { anonymizedAt: new Date() },
+    });
+
+    const updated = await getCommentsAs(owner, ownAssigned.id);
+
+    assert.equal(updated.status, 200);
+    assert.equal(
+      updated.body.find(c => c.id === oldComment.id).authorEmail,
+      null
+    );
+
+    assert.equal(JSON.stringify(updated.body).includes(tech.email), false);
+
+    const page = await request(app)
+      .get(`/tickets/${ownAssigned.id}`)
+      .set("Cookie", `token=${signToken(owner)}`);
+
+    assert.equal(page.status, 200);
+    assert.ok(page.text.includes(`Auteur : ${owner.email}`));
+    assert.ok(page.text.includes("Auteur : Compte supprimé"));
+    assert.equal(page.text.includes(tech.email), false);
+  });
+});
+
+test("Commentaires : l'e-mail affiché est échappé en HTML", async () => {
+  await withFixture(async ({ owner, ownAssigned }) => {
+    const email = "test+<img src=x onerror=alert(1)>@example.test";
+
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { email },
+    });
+
+    await prisma.comment.create({
+      data: {
+        ticketId: ownAssigned.id,
+        authorId: owner.id,
+        content: "Message de vérification",
+      },
+    });
+
+    const response = await request(app)
+      .get(`/tickets/${ownAssigned.id}`)
+      .set("Cookie", `token=${signToken(owner)}`);
+
+    assert.equal(response.status, 200);
+    assert.ok(
+      response.text.includes(
+        "Auteur : test+&lt;img src=x onerror=alert(1)&gt;@example.test"
+      )
+    );
+    assert.equal(response.text.includes(email), false);
+  });
+});
+
 test("USER peut commenter son ticket", async () => {
   await withFixture(async ({ owner, ownAssigned }) => {
     const response = await postCommentAs(owner, ownAssigned.id, {

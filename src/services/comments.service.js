@@ -8,7 +8,22 @@ const commentSelect = {
   authorId: true,
   ticketId: true,
   createdAt: true,
+  author: {
+    select: {
+      email: true,
+      anonymizedAt: true,
+    },
+  },
 };
+
+function toPublicComment({ author, ...comment }) {
+  return {
+    ...comment,
+    authorEmail: author.anonymizedAt === null
+      ? author.email
+      : null,
+  };
+}
 
 async function requireVisibleTicket(user, ticketId, db = prisma) {
   const ticket = await getVisibleTicketById(user, ticketId, db);
@@ -23,7 +38,7 @@ async function requireVisibleTicket(user, ticketId, db = prisma) {
 export async function listTicketComments(user, ticketId) {
   await requireVisibleTicket(user, ticketId);
 
-  return prisma.comment.findMany({
+  const comments = await prisma.comment.findMany({
     where: { ticketId },
     select: commentSelect,
     orderBy: [
@@ -31,6 +46,8 @@ export async function listTicketComments(user, ticketId) {
       { id: "asc" },
     ],
   });
+
+  return comments.map(toPublicComment);
 }
 
 export async function createTicketComment(user, ticketId, content) {
@@ -41,7 +58,7 @@ export async function createTicketComment(user, ticketId, content) {
       throw new HttpError(409, "Ticket fermé");
     }
 
-    return tx.comment.create({
+    const comment = await tx.comment.create({
       data: {
         content,
         authorId: user.id,
@@ -49,5 +66,7 @@ export async function createTicketComment(user, ticketId, content) {
       },
       select: commentSelect,
     });
+
+    return toPublicComment(comment);
   });
 }

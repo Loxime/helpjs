@@ -730,6 +730,8 @@ test("Socket : auteur et TECH reçoivent le nouveau commentaire", async () => {
               assert.equal(comment.ticketId, ticket.id);
               assert.equal(comment.authorId, owner.id);
               assert.equal(comment.content, "Le problème persiste.");
+              assert.equal(comment.authorEmail, owner.email);
+              assert.equal("author" in comment, false);
               assert.equal("passwordHash" in comment, false);
             }
 

@@ -97,7 +97,14 @@
           timeZone: "Europe/Paris",
         });
 
-    metadata.append(`Auteur #${comment.authorId} · `, time);
+    metadata.append(
+      "Auteur : ",
+      typeof comment.authorEmail === "string"
+        ? comment.authorEmail
+        : "Compte supprimé",
+      " · ",
+      time
+    );
 
     const content = document.createElement("p");
     content.className = "comment-content";

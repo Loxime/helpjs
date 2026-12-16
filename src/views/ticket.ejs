@@ -159,7 +159,7 @@
         <% for (const comment of comments) { %>
           <article class="comment">
             <div class="muted">
-              Auteur #<%= comment.authorId %>
+              Auteur : <%= comment.authorEmail ?? "Compte supprimé" %>
               ·
               <time datetime="<%= comment.createdAt.toISOString() %>">
                 <%= comment.createdAt.toLocaleString("fr-FR", {
