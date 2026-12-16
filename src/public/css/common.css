@@ -83,6 +83,11 @@
 
 .auth-page h1 {
   margin: 0 0 .5rem;
+  text-align: center;
+}
+
+.auth-page main > p {
+  text-align: center;
 }
 
 .auth-page p {

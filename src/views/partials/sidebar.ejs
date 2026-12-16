@@ -1,15 +1,14 @@
   <header class="app-sidebar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">H</span>
       <span>Helpjs</span>
     </div>
 
     <nav class="sidebar-nav" aria-label="Navigation principale">
-      <a href="/tickets" <% if (activePage === "tickets") { %>aria-current="page"<% } %>>Tickets</a>
+      <a href="/tickets" <% if (activePage === "tickets") { %>aria-current="page"<% } %>><i class="fa-solid fa-ticket" aria-hidden="true"></i>Tickets</a>
       <% if (user.role === "ADMIN") { %>
         <a href="/admin/users" <% if (activePage === "admin") { %>aria-current="page"<% } %>>Administration</a>
       <% } %>
-      <a href="/tickets/new" <% if (activePage === "create") { %>aria-current="page"<% } %>>Créer un ticket</a>
+      <a href="/tickets/new" <% if (activePage === "create") { %>aria-current="page"<% } %>><i class="fa-solid fa-plus" aria-hidden="true"></i>Créer un ticket</a>
     </nav>
 
     <div class="sidebar-account">
@@ -19,6 +18,7 @@
 
     <form id="logout-form" action="/api/auth/logout" method="post">
       <button class="logout-button" type="submit">
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
         Se déconnecter
       </button>
       <p id="logout-error" role="alert" hidden></p>

@@ -97,7 +97,7 @@
           timeZone: "Europe/Paris",
         });
 
-    metadata.append(`Auteur #${comment.authorId} — `, time);
+    metadata.append(`Auteur #${comment.authorId} · `, time);
 
     const content = document.createElement("p");
     content.className = "comment-content";

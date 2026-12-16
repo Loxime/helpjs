@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ticket #<%= ticket.id %> — Helpjs</title>
+  <title>Ticket #<%= ticket.id %> · Helpjs</title>
 
   <link rel="stylesheet" href="/assets/css/common.css">
   <link rel="stylesheet" href="/assets/css/ticket.css">
@@ -160,7 +160,7 @@
           <article class="comment">
             <div class="muted">
               Auteur #<%= comment.authorId %>
-              —
+              ·
               <time datetime="<%= comment.createdAt.toISOString() %>">
                 <%= comment.createdAt.toLocaleString("fr-FR", {
                   timeZone: "Europe/Paris"
@@ -226,7 +226,7 @@
 
               <div class="muted">
                 Par l'utilisateur #<%= event.actorId %>
-                —
+                ·
                 <time datetime="<%= event.createdAt.toISOString() %>">
                   <%= event.createdAt.toLocaleString("fr-FR", {
                     timeZone: "Europe/Paris"

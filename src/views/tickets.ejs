@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Helpjs — Tickets</title>
+  <title>Helpjs · Tickets</title>
 
   <link rel="stylesheet" href="/assets/css/common.css">
   <link rel="stylesheet" href="/assets/css/tickets.css">
@@ -32,7 +32,7 @@
     </h1>
 
     <p class="subtitle">
-      <%= ticketTotal %> ticket(s) accessibles —
+      <%= ticketTotal %> ticket(s) accessibles ·
       <%= user.email %>
     </p>
 
@@ -91,7 +91,8 @@
       </form>
 
       <a class="create-ticket-link" href="/tickets/new">
-        + Nouveau ticket
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        Nouveau ticket
       </a>
     </div>
 
@@ -154,7 +155,7 @@
                   <td>
                     <div class="ticket-title">
                       <a href="/tickets/<%= ticket.id %><%= ticketFilterQuery ? `?${ticketFilterQuery}` : "" %>">
-                        #<%= ticket.id %> — <%= ticket.title %>
+                        #<%= ticket.id %> · <%= ticket.title %>
                       </a>
                     </div>
 
@@ -216,7 +217,7 @@
       </nav>
     <% } else if (ticketTotal > 0 && currentPage > pageCount) { %>
       <p class="pagination-empty">
-        Page inexistante —
+        Page inexistante ·
         <a href="<%= paginationHref(1) %>">
           Retour à la première page
         </a>

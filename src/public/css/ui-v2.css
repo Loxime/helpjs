@@ -1,3 +1,5 @@
+@import url("https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css");
+
 /* Helpjs UI V2 — Design system et tableau de bord */
 
 :root {
@@ -67,19 +69,6 @@ body.helpjs-v2 {
   letter-spacing: -.04em;
 }
 
-.helpjs-v2 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 37px;
-  height: 37px;
-  flex: 0 0 37px;
-  background: #546cdd;
-  border-radius: 11px;
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: -.04em;
-}
-
 .helpjs-v2 .sidebar-nav {
   display: grid;
   gap: 6px;
@@ -89,6 +78,7 @@ body.helpjs-v2 {
 .helpjs-v2 .sidebar-nav a {
   display: flex;
   align-items: center;
+  gap: 10px;
   padding: 12px 14px;
   color: #bbc5d8;
   text-decoration: none;
@@ -133,6 +123,9 @@ body.helpjs-v2 {
 }
 
 .helpjs-v2 .logout-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   padding: 12px 15px;
   border: 1px solid #3a4861;
@@ -158,7 +151,7 @@ body.helpjs-v2 {
   width: 100%;
   max-width: 1530px;
   min-width: 0;
-  margin: 0;
+  margin: 0 auto;
   padding: clamp(28px, 4vw, 62px);
 }
 
@@ -277,6 +270,7 @@ body.helpjs-v2 {
 }
 
 .helpjs-v2 .create-ticket-link {
+  gap: 9px;
   background: var(--ui-primary);
   border: 1px solid var(--ui-primary);
   color: white;
@@ -748,7 +742,7 @@ body.helpjs-v2 {
 .helpjs-v2.create-ticket-v2 main {
   width: 100%;
   max-width: 1050px;
-  margin: 0;
+  margin: 0 auto;
   padding: clamp(24px, 4vw, 52px);
 }
 
