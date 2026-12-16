@@ -1,12 +1,16 @@
 import { Router } from "express";
 import { validate } from "../middlewares/validate.js";
 import { idParamsSchema } from "../schemas/common.schema.js";
-import { roleUpdateSchema } from "../schemas/user.schema.js";
+import {
+  adminUserCreateSchema,
+  roleUpdateSchema,
+} from "../schemas/user.schema.js";
 
 import { HttpError } from "../HttpError.js";
 import { requireAuth } from "../middlewares/auth.js";
 import {
   changeUserRole,
+  createUserForAdmin,
   deleteUserForAdmin,
   listUsersForAdmin,
 } from "../services/users.service.js";
@@ -29,6 +33,15 @@ router.get("/users", async (req, res) => {
   const users = await listUsersForAdmin(req.user);
 
   res.json(users);
+});
+
+router.post("/users", validate(adminUserCreateSchema), async (req, res) => {
+  const user = await createUserForAdmin(
+    req.user,
+    req.validated.body
+  );
+
+  res.status(201).json(user);
 });
 
 router.patch("/users/:id/role", validateId, validate(roleUpdateSchema), async (req, res) => {

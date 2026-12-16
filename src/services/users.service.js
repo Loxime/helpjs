@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import bcrypt from "bcrypt";
 import { prisma } from "../db.js";
 import { HttpError } from "../HttpError.js";
 
@@ -70,6 +71,37 @@ export async function listUsersForAdmin(actor) {
       { id: "asc" },
     ],
   });
+}
+
+export async function createUserForAdmin(actor, data) {
+  await requireCurrentAdmin(actor);
+
+  const passwordHash = await bcrypt.hash(data.password, 12);
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await requireCurrentAdmin(actor, tx);
+
+      return tx.user.create({
+        data: {
+          email: data.email,
+          passwordHash,
+          role: data.role,
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+        },
+      });
+    });
+  } catch (error) {
+    if (error.code === "P2002") {
+      throw new HttpError(409, "Email déjà utilisé");
+    }
+
+    throw error;
+  }
 }
 
 export async function changeUserRole(actor, targetId, nextRole) {

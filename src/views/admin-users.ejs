@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="/assets/css/common.css">
   <link rel="stylesheet" href="/assets/css/tickets.css">
   <link rel="stylesheet" href="/assets/css/ui-v2.css">
+  <link rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.min.css">
 </head>
 
 <body class="helpjs-v2 admin-v2">
@@ -26,6 +28,79 @@
     </p>
 
     <p id="admin-feedback" role="status" aria-live="polite" hidden></p>
+
+
+    <button
+      id="show-create-user"
+      class="admin-create-toggle"
+      type="button"
+      aria-controls="create-user-panel"
+      aria-expanded="false"
+    >
+      <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+      Créer un utilisateur
+    </button>
+
+    <section
+      id="create-user-panel"
+      class="panel admin-create-panel"
+      aria-labelledby="create-user-title"
+      hidden
+    >
+      <h2 id="create-user-title">Nouvel utilisateur</h2>
+
+      <form
+        id="create-user-form"
+        action="/api/admin/users"
+        method="post"
+      >
+        <div class="admin-create-fields">
+          <div>
+            <label for="create-email">Adresse e-mail</label>
+            <input
+              id="create-email"
+              name="email"
+              type="email"
+              autocomplete="off"
+              maxlength="254"
+              required
+            >
+          </div>
+
+          <div>
+            <label for="create-role">Rôle</label>
+            <select id="create-role" name="role" required>
+              <option value="USER">Utilisateur</option>
+              <option value="TECH">Technicien</option>
+              <option value="ADMIN">Administrateur</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="create-password">Mot de passe</label>
+            <input
+              id="create-password"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="12"
+              required
+            >
+          </div>
+        </div>
+
+        <p class="admin-create-hint">
+          Le mot de passe doit contenir au moins 12 caractères
+          et au maximum 72 octets UTF-8.
+        </p>
+
+        <p id="create-user-error" role="alert" hidden></p>
+
+        <button type="submit" class="admin-create-submit">
+          Créer le compte
+        </button>
+      </form>
+    </section>
 
     <section class="panel" aria-label="Administration des comptes">
       <div class="table-wrapper">
@@ -135,6 +210,81 @@
     </section>
   </main>
 
+
+  <script>
+    const createToggle = document.querySelector("#show-create-user");
+    const createPanel = document.querySelector("#create-user-panel");
+    const createForm = document.querySelector("#create-user-form");
+    const createError = document.querySelector("#create-user-error");
+    const createButton = createForm.querySelector('button[type="submit"]');
+
+    createToggle.addEventListener("click", () => {
+      const expanded = createPanel.hidden;
+
+      createPanel.hidden = !expanded;
+      createToggle.setAttribute("aria-expanded", String(expanded));
+
+      if (expanded) {
+        createForm.elements.namedItem("email").focus();
+      }
+    });
+
+    createForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      createError.hidden = true;
+
+      const email = createForm.elements.namedItem("email").value.trim();
+      const role = createForm.elements.namedItem("role").value;
+      const password = createForm.elements.namedItem("password").value;
+
+      if (password.length < 12 ||
+          new TextEncoder().encode(password).length > 72) {
+        createError.textContent =
+          "Le mot de passe doit contenir entre 12 caractères et 72 octets.";
+        createError.hidden = false;
+        return;
+      }
+
+      createButton.disabled = true;
+
+      try {
+        const response = await window.fetch(createForm.action, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, role, password }),
+        });
+
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            typeof result.error === "string"
+              ? result.error
+              : "Impossible de créer le compte."
+          );
+        }
+
+        if (response.status !== 201 ||
+            !Number.isSafeInteger(result.id) ||
+            !["USER", "TECH", "ADMIN"].includes(result.role)) {
+          throw new Error("Réponse de création invalide.");
+        }
+
+        createForm.reset();
+        window.location.reload();
+      } catch (error) {
+        createError.textContent =
+          error instanceof Error
+            ? error.message
+            : "Impossible de créer le compte.";
+        createError.hidden = false;
+      } finally {
+        createButton.disabled = false;
+      }
+    });
+  </script>
+
   <script>
     document.querySelectorAll(".role-form").forEach((form) => {
       const select = form.elements.namedItem("role");
@@ -196,6 +346,7 @@
       });
     });
   </script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.26/dist/sweetalert2.all.min.js"></script>
   <script>
     document.querySelectorAll(".delete-user-form").forEach((form) => {
       const button = form.querySelector('button[type="submit"]');
@@ -207,21 +358,32 @@
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
-        const confirmed = window.confirm(
-          `Supprimer le compte ${form.dataset.email} ?\\n\\n`
-          + "Cette action est irréversible : l'accès sera révoqué "
-          + "et le compte anonymisé. Les tickets et commentaires "
-          + "seront conservés."
-        );
-
-        if (!confirmed) {
-          return;
-        }
-
         button.disabled = true;
         feedback.hidden = true;
 
         try {
+          if (!window.Swal?.fire) {
+            throw new Error("Confirmation indisponible. Réessayez.");
+          }
+
+          const confirmation = await window.Swal.fire({
+            title: "Supprimer le compte ?",
+            text: `Le compte ${form.dataset.email} sera anonymisé. `
+              + "Cette action est irréversible : l'accès sera révoqué. "
+              + "Les tickets et commentaires seront conservés.",
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Supprimer le compte",
+            cancelButtonText: "Annuler",
+            confirmButtonColor: "#a52c3c",
+            focusCancel: true,
+            reverseButtons: true,
+          });
+
+          if (!confirmation.isConfirmed) {
+            return;
+          }
+
           const response = await window.fetch(form.action, {
             method: "DELETE",
             credentials: "same-origin",

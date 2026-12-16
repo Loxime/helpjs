@@ -66,3 +66,16 @@ test("UI V2 : les comptes deviennent des cartes sur mobile", () => {
   assert.match(view, /class="delete-user-form"/);
   assert.match(view, /class="badge role-label"/);
 });
+
+test("UI V2 : création de compte et SweetAlert2 présents", () => {
+  assert.match(view, /id="show-create-user"/);
+  assert.match(view, /id="create-user-panel"/);
+  assert.match(view, /id="create-user-form"/);
+  assert.match(view, /name="email"/);
+  assert.match(view, /name="password"/);
+  assert.match(view, /name="role"/);
+  assert.match(view, /sweetalert2@11\.26\.26/);
+  assert.match(view, /window\.Swal\.fire/);
+  assert.doesNotMatch(view, /window\.confirm\(/);
+  assert.match(css, /\.admin-create-fields/);
+});

@@ -1472,6 +1472,165 @@ test("Administration web : ADMIN voit les comptes et les rôles", async () => {
   });
 });
 
+
+test("Administration web : création AJAX et validation", async () => {
+  await withFixture(async ({ admin }) => {
+    const response = await getAdminUsersPage(admin);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="show-create-user"/);
+    assert.match(response.text, /id="create-user-form"/);
+    assert.match(response.text, /action="\/api\/admin\/users"/);
+
+    const script = [...response.text.matchAll(
+      /<script>(.*?)<\/script>/gs
+    )].map(match => match[1]).find(content =>
+      content.includes('document.querySelector("#create-user-form")')
+    );
+
+    assert.ok(script);
+
+    const requests = [];
+    const listeners = new Map();
+    const fields = {
+      email: { value: "  created@example.test  ", focus() {} },
+      role: { value: "TECH" },
+      password: { value: "MotDePasse!123" },
+    };
+
+    let httpStatus = 409;
+    let reloads = 0;
+    let resets = 0;
+    let toggleHandler;
+
+    const panel = { hidden: true };
+    const error = { hidden: true, textContent: "" };
+    const button = { disabled: false };
+
+    const toggle = {
+      expanded: "false",
+      setAttribute(name, value) {
+        assert.equal(name, "aria-expanded");
+        this.expanded = value;
+      },
+      addEventListener(name, callback) {
+        assert.equal(name, "click");
+        toggleHandler = callback;
+      },
+    };
+
+    const form = {
+      action: "/api/admin/users",
+      elements: {
+        namedItem(name) {
+          assert.ok(fields[name]);
+          return fields[name];
+        },
+      },
+      querySelector(selector) {
+        assert.equal(selector, 'button[type="submit"]');
+        return button;
+      },
+      addEventListener(name, callback) {
+        listeners.set(name, callback);
+      },
+      reset() {
+        resets++;
+      },
+    };
+
+    const elements = {
+      "#show-create-user": toggle,
+      "#create-user-panel": panel,
+      "#create-user-form": form,
+      "#create-user-error": error,
+    };
+
+    runInNewContext(script, {
+      document: {
+        querySelector(selector) {
+          return elements[selector] ?? null;
+        },
+      },
+      TextEncoder,
+      window: {
+        location: {
+          reload() {
+            reloads++;
+          },
+        },
+        async fetch(url, options) {
+          requests.push({ url, options });
+
+          return {
+            status: httpStatus,
+            ok: httpStatus === 201,
+            async json() {
+              return httpStatus === 201
+                ? {
+                    id: 12345,
+                    email: "created@example.test",
+                    role: "TECH",
+                  }
+                : { error: "Email déjà utilisé" };
+            },
+          };
+        },
+      },
+    });
+
+    assert.equal(panel.hidden, true);
+
+    toggleHandler();
+
+    assert.equal(panel.hidden, false);
+    assert.equal(toggle.expanded, "true");
+
+    const submit = listeners.get("submit");
+    assert.equal(typeof submit, "function");
+
+    // Validation du mot de passe avant l'API.
+    fields.password.value = "court";
+    await submit({ preventDefault() {} });
+
+    assert.equal(requests.length, 0);
+    assert.equal(error.hidden, false);
+
+    // Refus métier d'un e-mail déjà utilisé.
+    fields.password.value = "MotDePasse!123";
+    await submit({ preventDefault() {} });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, form.action);
+    assert.equal(requests[0].options.method, "POST");
+    assert.equal(
+      requests[0].options.credentials,
+      "same-origin"
+    );
+
+    assert.deepEqual(
+      JSON.parse(requests[0].options.body),
+      {
+        email: "created@example.test",
+        role: "TECH",
+        password: "MotDePasse!123",
+      }
+    );
+
+    assert.equal(error.textContent, "Email déjà utilisé");
+    assert.equal(button.disabled, false);
+
+    // Création réussie.
+    httpStatus = 201;
+    await submit({ preventDefault() {} });
+
+    assert.equal(requests.length, 2);
+    assert.equal(resets, 1);
+    assert.equal(reloads, 1);
+    assert.equal(button.disabled, false);
+  });
+});
+
 test("Administration web : ADMIN ne peut modifier son propre rôle", async () => {
   await withFixture(async ({ admin, owner }) => {
     const response = await getAdminUsersPage(admin);
@@ -1795,10 +1954,16 @@ test("La suppression AJAX gère annulation, erreur et succès", async () => {
     let status = 409;
 
     const browser = {
-      confirm(message) {
-        assert.match(message, /irréversible/);
-        assert.ok(message.includes(owner.email));
-        return confirmed;
+      Swal: {
+        async fire(options) {
+          assert.equal(options.icon, "warning");
+          assert.equal(options.showCancelButton, true);
+          assert.equal(options.confirmButtonText, "Supprimer le compte");
+          assert.match(options.text, /irréversible/);
+          assert.ok(options.text.includes(owner.email));
+          assert.equal("html" in options, false);
+          return { isConfirmed: confirmed };
+        },
       },
 
       async fetch(url, options) {
