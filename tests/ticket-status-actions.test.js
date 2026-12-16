@@ -5,19 +5,19 @@ import * as ticketsService from "../src/services/tickets.service.js";
 
 const cases = [
   ["OUVERT", "USER", 3, []],
-  ["OUVERT", "TECH", 3, ["EN_COURS"]],
-  ["OUVERT", "ADMIN", 3, ["EN_COURS"]],
+  ["OUVERT", "TECH", 3, ["EN_COURS", "RESOLU"]],
+  ["OUVERT", "ADMIN", 3, ["EN_COURS", "RESOLU"]],
   ["OUVERT", "ADMIN", null, []],
   ["EN_COURS", "USER", 3, []],
-  ["EN_COURS", "TECH", 3, ["RESOLU"]],
-  ["EN_COURS", "ADMIN", 3, ["RESOLU"]],
+  ["EN_COURS", "TECH", 3, ["OUVERT", "RESOLU"]],
+  ["EN_COURS", "ADMIN", 3, ["OUVERT", "RESOLU"]],
   ["RESOLU", "USER", 3, ["OUVERT"], 3],
-  ["RESOLU", "TECH", 3, ["FERME"], 4],
-  ["RESOLU", "TECH", 3, ["OUVERT", "FERME"], 3],
+  ["RESOLU", "TECH", 3, ["EN_COURS"], 4],
+  ["RESOLU", "TECH", 3, ["OUVERT", "EN_COURS"], 3],
   ["RESOLU", "ADMIN", null, ["FERME"]],
   ["RESOLU", "USER", 3, [], 4],
   ["RESOLU", "TECH", 5, [], 4],
-  ["RESOLU", "ADMIN", 5, ["OUVERT", "FERME"], 3],
+  ["RESOLU", "ADMIN", 5, ["OUVERT", "EN_COURS", "FERME"], 3],
   ["FERME", "ADMIN", 3, []],
 ];
 

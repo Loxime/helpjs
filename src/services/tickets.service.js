@@ -357,13 +357,16 @@ export async function assignTicket(user, ticketId, technicianId) {
 const statusTransitions = {
   OUVERT: {
     EN_COURS: ["TECH", "ADMIN"],
+    RESOLU: ["TECH", "ADMIN"],
   },
   EN_COURS: {
+    OUVERT: ["TECH", "ADMIN"],
     RESOLU: ["TECH", "ADMIN"],
   },
   RESOLU: {
     OUVERT: ["USER", "TECH", "ADMIN"],
-    FERME: ["TECH", "ADMIN"],
+    EN_COURS: ["TECH", "ADMIN"],
+    FERME: ["ADMIN"],
   },
   FERME: {},
 };
@@ -385,7 +388,8 @@ export function getAllowedNextStatuses(user, ticket) {
   return Object.entries(statusTransitions[ticket.status] ?? {})
     .filter(([nextStatus, allowedRoles]) =>
       canChangeStatus(user, ticket, nextStatus, allowedRoles) &&
-      (nextStatus !== "EN_COURS" || ticket.technicianId !== null)
+      (!["EN_COURS", "RESOLU"].includes(nextStatus)
+        || ticket.technicianId !== null)
     )
     .map(([nextStatus]) => nextStatus);
 }
@@ -408,7 +412,10 @@ export async function changeTicketStatus(user, ticketId, nextStatus) {
       throw new HttpError(403, "Accès interdit");
     }
 
-    if (nextStatus === "EN_COURS" && ticket.technicianId === null) {
+    if (
+      ["EN_COURS", "RESOLU"].includes(nextStatus)
+      && ticket.technicianId === null
+    ) {
       throw new HttpError(409, "Aucun technicien assigné");
     }
 

@@ -113,7 +113,7 @@ test("Concurrence : la fermeture ne produit qu'une transition", async () => {
     });
 
     assertOneSuccess(await Promise.allSettled([
-      changeTicketStatus(tech, ticket.id, "FERME"),
+      changeTicketStatus(admin, ticket.id, "FERME"),
       changeTicketStatus(admin, ticket.id, "FERME"),
     ]), [409]);
 
@@ -168,7 +168,7 @@ for (const [label, mutateUser] of [
 }
 
 test("Concurrence : commenter et fermer préservent les règles métier", async () => {
-  await withFixture(async ({ owner, tech, ticket }) => {
+  await withFixture(async ({ owner, tech, admin, ticket }) => {
     await prisma.ticket.update({
       where: { id: ticket.id },
       data: { status: "RESOLU", technicianId: tech.id },
@@ -176,7 +176,7 @@ test("Concurrence : commenter et fermer préservent les règles métier", async 
 
     const [comment, closure] = await Promise.allSettled([
       createTicketComment(owner, ticket.id, "Dernier commentaire"),
-      changeTicketStatus(tech, ticket.id, "FERME"),
+      changeTicketStatus(admin, ticket.id, "FERME"),
     ]);
     assert.equal(closure.status, "fulfilled", String(closure.reason));
     const stored = await prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id } });

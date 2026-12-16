@@ -837,7 +837,7 @@ test("Un ticket non assigné ne peut passer EN_COURS", async () => {
 
 test("Les transitions invalides sont refusées", async () => {
   await withFixture(async ({ admin, ownAssigned }) => {
-    for (const status of ["OUVERT", "RESOLU", "FERME"]) {
+    for (const status of ["OUVERT", "FERME"]) {
       const response = await patchStatusAs(
         admin, ownAssigned.id, { status }
       );
@@ -858,19 +858,102 @@ test("Les transitions invalides sont refusées", async () => {
   });
 });
 
-test("TECH peut fermer son ticket résolu", async () => {
-  await withFixture(async ({ tech, ownAssigned }) => {
+test("Seul ADMIN peut fermer un ticket résolu", async () => {
+  await withFixture(async ({ tech, admin, ownAssigned }) => {
     await prisma.ticket.update({
       where: { id: ownAssigned.id },
       data: { status: "RESOLU" },
     });
 
-    const response = await patchStatusAs(
+    const forbidden = await patchStatusAs(
       tech, ownAssigned.id, { status: "FERME" }
     );
 
+    assert.equal(forbidden.status, 403);
+
+    const forbiddenPatch = await patchTicketAs(
+      tech, ownAssigned.id, { status: "FERME" }
+    );
+
+    assert.equal(forbiddenPatch.status, 403);
+
+    const allowed = await patchStatusAs(
+      admin, ownAssigned.id, { status: "FERME" }
+    );
+
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.body.status, "FERME");
+
+    const events = await prisma.ticketEvent.findMany({
+      where: { ticketId: ownAssigned.id },
+    });
+
+    assert.equal(events.length, 1);
+    assert.equal(events[0].actorId, admin.id);
+    assert.equal(events[0].toStatus, "FERME");
+  });
+});
+
+test("TECH résout directement un ticket ouvert", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    const response = await patchStatusAs(
+      tech, ownAssigned.id, { status: "RESOLU" }
+    );
+
     assert.equal(response.status, 200);
-    assert.equal(response.body.status, "FERME");
+    assert.equal(response.body.status, "RESOLU");
+
+    const events = await prisma.ticketEvent.findMany({
+      where: { ticketId: ownAssigned.id },
+    });
+
+    assert.equal(events.length, 1);
+    assert.equal(events[0].fromStatus, "OUVERT");
+    assert.equal(events[0].toStatus, "RESOLU");
+  });
+});
+
+test("TECH peut revenir en arrière et reprendre un ticket", async () => {
+  await withFixture(async ({ tech, ownAssigned }) => {
+    for (const status of [
+      "EN_COURS",
+      "OUVERT",
+      "RESOLU",
+      "EN_COURS",
+    ]) {
+      const response = await patchStatusAs(
+        tech, ownAssigned.id, { status }
+      );
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.status, status);
+    }
+
+    const events = await prisma.ticketEvent.findMany({
+      where: { ticketId: ownAssigned.id },
+      orderBy: { id: "asc" },
+    });
+
+    assert.deepEqual(
+      events.map(event => event.toStatus),
+      ["EN_COURS", "OUVERT", "RESOLU", "EN_COURS"]
+    );
+  });
+});
+
+test("ADMIN ne résout pas un ticket non assigné", async () => {
+  await withFixture(async ({ admin, ownUnassigned }) => {
+    const response = await patchStatusAs(
+      admin, ownUnassigned.id, { status: "RESOLU" }
+    );
+
+    assert.equal(response.status, 409);
+
+    const events = await prisma.ticketEvent.count({
+      where: { ticketId: ownUnassigned.id },
+    });
+
+    assert.equal(events, 0);
   });
 });
 
@@ -1631,15 +1714,13 @@ test("Seul l'auteur peut rouvrir un ticket résolu", async () => {
       assert.equal(response.status, 403);
     }
 
-    for (const actor of [owner, tech, admin]) {
-      const response = await patchStatusAs(
-        actor,
-        ownAssigned.id,
-        { status: "EN_COURS" }
-      );
+    const forbidden = await patchStatusAs(
+      owner,
+      ownAssigned.id,
+      { status: "EN_COURS" }
+    );
 
-      assert.equal(response.status, 409);
-    }
+    assert.equal(forbidden.status, 403);
 
     const stored = await prisma.ticket.findUnique({
       where: { id: ownAssigned.id },

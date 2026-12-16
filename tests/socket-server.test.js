@@ -969,7 +969,7 @@ test("Socket : une transition interdite ne produit aucun événement", async () 
           "RESOLU"
         );
 
-        assert.equal(response.status, 409);
+        assert.equal(response.status, 403);
 
         await new Promise((resolve) => setTimeout(resolve, 100));
 

@@ -520,7 +520,8 @@ test("TECH peut démarrer un ticket ouvert qui lui est assigné", async () => {
     assert.equal(response.status, 200);
     assert.match(response.text, /id="status-form"/);
     assert.match(response.text, /value="EN_COURS"/);
-    assert.doesNotMatch(response.text, /value="RESOLU"/);
+    assert.match(response.text, /value="RESOLU"/);
+    assert.doesNotMatch(response.text, /value="FERME"/);
     assert.match(
       response.text,
       new RegExp(`action="/api/tickets/${ownAssigned.id}/status"`)
@@ -560,7 +561,7 @@ test("ADMIN ne peut démarrer un ticket sans technicien", async () => {
   });
 });
 
-test("TECH peut résoudre un ticket en cours puis le fermer", async () => {
+test("TECH peut résoudre et reprendre un ticket sans le fermer", async () => {
   await withFixture(async ({ tech, ownAssigned }) => {
     await prisma.ticket.update({
       where: { id: ownAssigned.id },
@@ -578,7 +579,23 @@ test("TECH peut résoudre un ticket en cours puis le fermer", async () => {
     });
     const resolved = await getTicketDetailAs(tech, ownAssigned.id);
     assert.equal(resolved.status, 200);
-    assert.match(resolved.text, /value="FERME"/);
+    assert.match(resolved.text, /value="EN_COURS"/);
+    assert.doesNotMatch(resolved.text, /value="FERME"/);
+  });
+});
+
+test("ADMIN peut fermer un ticket résolu depuis l'interface", async () => {
+  await withFixture(async ({ admin, ownAssigned }) => {
+    await prisma.ticket.update({
+      where: { id: ownAssigned.id },
+      data: { status: "RESOLU" },
+    });
+
+    const response = await getTicketDetailAs(admin, ownAssigned.id);
+
+    assert.equal(response.status, 200);
+    assert.match(response.text, /id="status-form"/);
+    assert.match(response.text, /value="FERME"/);
   });
 });
 
