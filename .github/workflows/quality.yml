@@ -1,0 +1,210 @@
+name: Helpjs - Qualité logicielle
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Tests et audits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    env:
+      COMPOSE_PROJECT_NAME: helpjs-ci
+
+    outputs:
+      pages_uploaded: ${{ steps.pages.outcome }}
+
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Configuration de l'environnement
+        run: |
+          jwt_secret="$(openssl rand -hex 32)"
+          demo_password="$(openssl rand -hex 24)"
+
+          echo "::add-mask::$jwt_secret"
+          echo "::add-mask::$demo_password"
+
+          umask 077
+
+          cat > .env <<ENV
+          NODE_ENV=development
+          PORT=3000
+          APP_ORIGIN=http://127.0.0.1:3000
+          DATABASE_URL=file:/app/prisma/helpjs.db
+          JWT_SECRET=$jwt_secret
+          DEMO_SEED=1
+          DEMO_PASSWORD=$demo_password
+          A11Y_BASE_URL=http://127.0.0.1:3000
+          ENV
+
+      - name: Construction de l'image Docker
+        run: docker compose build app
+
+      - name: Tests automatisés
+        id: unit
+        continue-on-error: true
+        run: |
+          docker compose run --rm --no-deps -T app \
+            npm run test:allure
+
+      - name: Génération du rapport Allure
+        id: allure
+        continue-on-error: true
+        run: |
+          docker compose run --rm --no-deps -T app \
+            npm run report:allure
+
+          test -s dist/site/allure/index.html
+
+      - name: Audit des dépendances
+        id: audit
+        continue-on-error: true
+        run: |
+          docker compose run --rm --no-deps -T app \
+            npm audit
+
+      - name: Audit d'accessibilité
+        id: axe
+        continue-on-error: true
+        run: |
+          docker compose run --rm --no-deps -T app sh -s <<'SH'
+          set -eu
+
+          test "$DATABASE_URL" = "file:/app/prisma/helpjs.db"
+          test ! -e /app/prisma/helpjs.db
+
+          npx --no-install prisma generate
+          npx --no-install prisma migrate deploy
+
+          node scripts/seed-demo.js
+
+          npx --no-install playwright install --with-deps chromium
+
+          node src/server.js > /tmp/helpjs-server.log 2>&1 &
+          server_pid=$!
+
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          if ! node --input-type=module -e '
+            for (let attempt = 0; attempt < 30; attempt++) {
+              try {
+                const response = await fetch(
+                  "http://127.0.0.1:3000/login",
+                  { signal: AbortSignal.timeout(1000) }
+                );
+
+                if (response.ok) {
+                  console.log("SUCCESS : Helpjs disponible");
+                  process.exit(0);
+                }
+              } catch {}
+
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+
+            process.exit(1);
+          '; then
+            cat /tmp/helpjs-server.log
+            exit 1
+          fi
+
+          npm run test:a11y
+          SH
+
+      - name: Génération du tableau de bord
+        id: dashboard
+        env:
+          UNIT_OUTCOME: ${{ steps.unit.outcome }}
+          ALLURE_OUTCOME: ${{ steps.allure.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          AXE_OUTCOME: ${{ steps.axe.outcome }}
+        run: |
+          docker compose run --rm --no-deps -T \
+            -e UNIT_OUTCOME \
+            -e ALLURE_OUTCOME \
+            -e AUDIT_OUTCOME \
+            -e AXE_OUTCOME \
+            -e GITHUB_SHA \
+            -e GITHUB_RUN_ID \
+            -e GITHUB_REPOSITORY \
+            app npm run report:index
+
+          test -s dist/site/index.html
+
+      - name: Archivage des rapports
+        if: ${{ always() && !cancelled() && steps.dashboard.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: helpjs-quality-reports
+          path: dist/site/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Préparation de la publication GitHub Pages
+        id: pages
+        if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.dashboard.outcome == 'success' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/site/
+
+      - name: Validation finale de la qualité
+        if: ${{ always() && !cancelled() }}
+        env:
+          UNIT_OUTCOME: ${{ steps.unit.outcome }}
+          ALLURE_OUTCOME: ${{ steps.allure.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          AXE_OUTCOME: ${{ steps.axe.outcome }}
+          DASHBOARD_OUTCOME: ${{ steps.dashboard.outcome }}
+        run: |
+          echo "Tests : $UNIT_OUTCOME"
+          echo "Allure : $ALLURE_OUTCOME"
+          echo "Dépendances : $AUDIT_OUTCOME"
+          echo "Accessibilité : $AXE_OUTCOME"
+          echo "Tableau de bord : $DASHBOARD_OUTCOME"
+
+          test "$UNIT_OUTCOME" = success
+          test "$ALLURE_OUTCOME" = success
+          test "$AUDIT_OUTCOME" = success
+          test "$AXE_OUTCOME" = success
+          test "$DASHBOARD_OUTCOME" = success
+
+      - name: Nettoyage Docker
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+  deploy:
+    name: Publication GitHub Pages
+    needs: quality
+
+    if: ${{ always() && !cancelled() && needs.quality.outputs.pages_uploaded == 'success' && github.ref == 'refs/heads/main' }}
+
+    runs-on: ubuntu-24.04
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Publication des rapports
+        id: deployment
+        uses: actions/deploy-pages@v5

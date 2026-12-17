@@ -7,7 +7,11 @@
     "test": "npm run test:prepare && cross-env NODE_ENV=test PORT=3000 APP_ORIGIN=http://127.0.0.1:3000 DATABASE_URL=file:/app/prisma/helpjs.test.db node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
     "dev": "node --watch ./src/server.js",
     "pretest": "node --input-type=module -e \"import { globSync } from 'node:fs'; if (globSync('tests/*.test.js').length === 0) { console.error('Aucun test trouvé.'); process.exit(1); }\"",
-    "test:prepare": "prisma generate && cross-env DATABASE_URL=file:/app/prisma/helpjs.test.db prisma migrate deploy"
+    "test:prepare": "prisma generate && cross-env DATABASE_URL=file:/app/prisma/helpjs.test.db prisma migrate deploy",
+    "test:allure": "npm run test:prepare && cross-env NODE_ENV=test PORT=3000 APP_ORIGIN=http://127.0.0.1:3000 DATABASE_URL=file:/app/prisma/helpjs.test.db node --test --test-concurrency=1 --test-reporter spec --test-reporter-destination stdout --test-reporter allure-node-test/reporter --test-reporter-destination stdout tests/*.test.js tests/integration/*.test.js",
+    "report:allure": "allure generate allure-results -o dist/site/allure",
+    "test:a11y": "node scripts/a11y-audit.mjs",
+    "report:index": "node scripts/quality-index.mjs"
   },
   "repository": {
     "type": "git",
@@ -35,7 +39,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "allure": "^3.34.1",
+    "allure-js-commons": "^3.16.0",
+    "allure-node-test": "^3.16.0",
     "cross-env": "^10.1.0",
+    "playwright": "^1.66.0",
     "prisma": "7.10.1",
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2"
