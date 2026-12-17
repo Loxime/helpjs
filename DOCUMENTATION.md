@@ -44,17 +44,22 @@ Les utilisateurs désactivés ou anonymisés ne peuvent plus s'authentifier.
 
 ## 4. Règles métier
 
-Le cycle de vie d'un ticket est :
+Les transitions autorisées sont :
 
-```text
-OUVERT → EN_COURS → RESOLU → FERME
-                       |
-                       +→ OUVERT (réouverture par l'auteur)
-```
+| Statut initial | Statut suivant | Autorisation |
+|---|---|---|
+| OUVERT | EN_COURS, RESOLU | TECH assigné, ADMIN |
+| EN_COURS | OUVERT, RESOLU | TECH assigné, ADMIN |
+| RESOLU | OUVERT | Auteur du ticket |
+| RESOLU | EN_COURS | TECH assigné, ADMIN |
+| RESOLU | FERME | ADMIN |
+| FERME | Aucune transition | Aucun rôle |
+
+Le passage à `EN_COURS` ou `RESOLU` nécessite un technicien assigné.
 
 Un technicien ou un administrateur peut prendre un ticket ouvert non assigné. Cette opération affecte le ticket et le passe à `EN_COURS`. Les deux rôles utilisent le même tri métier : non assignés, priorité, date décroissante.
 
-La fermeture d’un ticket résolu est réservée au technicien assigné ou à l’administrateur. Seul l’auteur peut rouvrir un ticket résolu.
+La fermeture d’un ticket résolu est réservée à l’administrateur. Seul l’auteur peut rouvrir un ticket résolu.
 
 Un ticket déjà attribué ne peut pas être repris par un autre technicien sans intervention administrative.
 
@@ -89,6 +94,7 @@ Les erreurs API utilisent des codes HTTP adaptés et un corps JSON.
 ### Administration
 
 - `GET /api/admin/users`
+- `POST /api/admin/users`
 - `PATCH /api/admin/users/:id/role`
 - `DELETE /api/admin/users/:id`
 
@@ -160,6 +166,26 @@ docker compose run --rm app npm audit
 ```
 
 La base de tests est distincte de la base de démonstration.
+
+### Intégration continue
+
+Le workflow `.github/workflows/quality.yml` exécute les contrôles
+sur les push et pull requests concernant la branche `main`.
+Il peut également être déclenché manuellement.
+
+Il utilise :
+
+- Allure Report 3 pour les résultats des tests Node.js.
+- npm audit pour les vulnérabilités des dépendances.
+- Playwright et axe-core pour les audits d'accessibilité.
+
+Le script `scripts/seed-demo.js` prépare les données nécessaires
+aux audits navigateur dans l'environnement isolé de la CI.
+Il est distinct du seed de démonstration `prisma/seed.js` et ne doit
+pas être exécuté sur une base applicative existante.
+
+Les rapports générés sur `main` sont publiés sur GitHub Pages :
+https://loxime.github.io/helpjs/
 
 ## 10. Vérifications avant livraison
 

@@ -167,7 +167,7 @@ async function main() {
           data: {
             type: "STATUS_CHANGED",
             ticketId: ticket.id,
-            actorId: toStatus === "FERME" ? author.id : technician.id,
+            actorId: toStatus === "FERME" ? users.admin.id : technician.id,
             fromStatus,
             toStatus,
           },

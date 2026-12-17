@@ -44,6 +44,7 @@ Dans `.env`, configurer notamment :
 
 ```dotenv
 PORT=3000
+APP_ORIGIN=http://localhost:3000
 DATABASE_URL="file:/app/prisma/helpjs.db"
 JWT_SECRET=REMPLACER_PAR_UN_SECRET_ALEATOIRE_LONG
 ```
@@ -73,6 +74,9 @@ docker compose logs --tail=50 app
 ```
 
 Adresse locale : http://localhost:3000
+
+L'adresse utilisée dans le navigateur doit correspondre exactement
+à `APP_ORIGIN`, notamment pour le protocole, le nom d'hôte et le port.
 
 Pour arrêter l'application :
 
@@ -139,7 +143,8 @@ Ouvrir http://localhost:3000 et se connecter avec l'un des trois comptes ci-dess
 
 ## Tests
 
-Exécuter la suite automatisée :
+Après avoir créé le fichier `.env` et renseigné `JWT_SECRET`,
+exécuter la suite automatisée :
 
 ```bash
 make test
@@ -160,6 +165,21 @@ Vérifier le schéma Prisma :
 ```bash
 docker compose run --rm app npx prisma validate
 ```
+
+### Rapports qualité
+
+GitHub Actions exécute automatiquement les tests Node.js,
+l'audit des dépendances et les contrôles d'accessibilité.
+
+Les rapports sont publiés sur GitHub Pages :
+
+- [Tableau de bord qualité](https://loxime.github.io/helpjs/)
+- [Allure Report 3](https://loxime.github.io/helpjs/allure/)
+- [Audit axe-core / Playwright](https://loxime.github.io/helpjs/accessibility/)
+- [Exécutions GitHub Actions](https://github.com/Loxime/helpjs/actions)
+
+Les audits automatisés d'accessibilité ne constituent pas
+une certification de conformité.
 
 ## Architecture
 
